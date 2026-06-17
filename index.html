@@ -415,7 +415,7 @@
             <div class="field"><label id="l-lot">Lot / Heat #</label><input type="text" id="f-lot" placeholder="LOT-2025-A12"></div>
           </div>
           <div class="field-row">
-            <div class="field"><label id="l-customer">Customer</label><input type="text" id="f-customer" placeholder="ACME Energy Corp"></div>
+            <div class="field"><label id="l-customer">Customer</label><input type="text" id="f-customer" placeholder="ACME Corp"></div>
             <div class="field"><label id="l-inspector">Inspector</label><input type="text" id="f-inspector" placeholder="H. Razzaki"></div>
           </div>
           <div class="field-row">
@@ -454,6 +454,7 @@
         <div class="card-header"><h3 id="s-drawing-title">Drawing &amp; Annotations</h3></div>
         <div class="card-body">
           <p style="font-size:13px;color:var(--mid-grey);margin-bottom:12px;" id="s-drawing-sub">Import an engineering drawing, then annotate with Apple Pencil or finger.</p>
+          <label style="position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden;"><input type="file" id="drawingInput" accept="image/*,application/pdf" onchange="handleDrawingImport(event)"></label>
           <div class="drawing-drop-zone" id="drawingDrop"
                onclick="triggerDrawingPicker()"
                ondragover="event.preventDefault();this.classList.add('drag-over')"
@@ -548,6 +549,7 @@
         <div class="card-header"><h3 id="s-photo-title">Inspection Photos</h3></div>
         <div class="card-body">
           <p style="font-size:13px;color:var(--mid-grey);margin-bottom:12px;" id="s-photo-sub">Capture or import photos. Tap + to add from camera or library.</p>
+          <label style="position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden;"><input type="file" id="photoInput" accept="image/*" capture="environment" multiple onchange="handlePhotos(event)"></label>
           <div class="photo-grid" id="photoGrid">
             <button class="photo-add-btn" onclick="triggerPhotoPicker()">
               <span id="s-add-photo">Add Photo</span>
