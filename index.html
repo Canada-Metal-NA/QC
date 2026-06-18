@@ -1079,7 +1079,7 @@ function handleDrawingImport(e){
               const canvas=document.getElementById('annotationCanvas');
               canvas.width=img.naturalWidth; canvas.height=img.naturalHeight;
               canvas.style.display='block';
-              ctx=canvas.getContext('2d'); setupCanvasEvents(canvas); canvas.dataset.initialized='true';
+              ctx=canvas.getContext('2d'); setupCanvasEvents(canvas); canvas.dataset.initialized='true'; redrawAllBalloons();
             };
             document.getElementById('drawingStatus').textContent=file.name + ' (page 1 — tap to replace)';
             if(pdf.numPages>1){
@@ -1104,7 +1104,7 @@ function handleDrawingImport(e){
         img.style.display='block';
         const canvas=document.getElementById('annotationCanvas');
         canvas.width=img.naturalWidth||img.offsetWidth; canvas.height=img.naturalHeight||img.offsetHeight;
-        canvas.style.display='block'; ctx=canvas.getContext('2d'); setupCanvasEvents(canvas); canvas.dataset.initialized='true';
+        canvas.style.display='block'; ctx=canvas.getContext('2d'); setupCanvasEvents(canvas); canvas.dataset.initialized='true'; redrawAllBalloons();
       };
     };
     r.readAsDataURL(file);
@@ -1813,6 +1813,129 @@ function showCropModal(idx) {
 
 function closeCropModal() {
   document.getElementById('cropModal').classList.remove('open');
+}
+
+
+// ═══════════════ BALLOON PLACEMENT ON DRAWING ═══════════════
+let placingBalloonIdx = -1;
+
+function startPlaceBalloon(idx) {
+  const annCanvas = document.getElementById('annotationCanvas');
+  const bgImg = document.getElementById('drawingBgImg');
+  const hasDrawing = (annCanvas && annCanvas.style.display !== 'none') ||
+                     (bgImg && bgImg.src && bgImg.src.length > 10 && bgImg.style.display !== 'none');
+
+  if (!hasDrawing) {
+    showToast('Import a drawing first on the Drawing tab');
+    showScreen('drawing');
+    return;
+  }
+
+  showScreen('drawing');
+  placingBalloonIdx = idx;
+  const dim = currentInspection.dims[idx];
+
+  // Show instruction banner
+  let banner = document.getElementById('balloonPlaceBanner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'balloonPlaceBanner';
+    banner.style.cssText = 'position:sticky;top:0;z-index:100;background:var(--red);color:white;padding:10px 16px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;font-family:Inter,sans-serif;border-radius:8px;margin-bottom:8px;';
+    banner.innerHTML = '<span id="balloonBannerText"></span><button onclick="cancelPlaceBalloon()" style="font-family:Inter,sans-serif;background:rgba(255,255,255,0.25);border:none;color:white;padding:4px 12px;border-radius:4px;cursor:pointer;font-weight:600;">Cancel</button>';
+    // Insert at top of drawing card body
+    const cardBody = document.querySelector('#screen-drawing .card-body');
+    if (cardBody) cardBody.prepend(banner);
+  }
+  banner.style.display = 'flex';
+  document.getElementById('balloonBannerText').textContent =
+    'Tap the drawing to place callout ' + (dim.balloon || (idx+1)) + ' — ' + dim.name;
+
+  // Add click listener to the canvas wrap
+  const wrap = document.getElementById('canvasWrap');
+  if (wrap) {
+    wrap.style.cursor = 'crosshair';
+    wrap.style.outline = '3px solid var(--red)';
+    wrap.addEventListener('pointerup', onDrawingPlacementClick, { once: true });
+  }
+}
+
+function onDrawingPlacementClick(e) {
+  if (placingBalloonIdx < 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  const wrap = document.getElementById('canvasWrap');
+  if (wrap) {
+    wrap.style.cursor = '';
+    wrap.style.outline = '';
+  }
+
+  const rect = wrap.getBoundingClientRect();
+  const pctX = (e.clientX - rect.left) / rect.width;
+  const pctY = (e.clientY - rect.top) / rect.height;
+
+  const dim = currentInspection.dims[placingBalloonIdx];
+  dim.pinX = pctX;
+  dim.pinY = pctY;
+
+  drawBalloonOnCanvas(placingBalloonIdx, pctX, pctY);
+
+  const banner = document.getElementById('balloonPlaceBanner');
+  if (banner) banner.style.display = 'none';
+
+  const placed = placingBalloonIdx;
+  placingBalloonIdx = -1;
+
+  renderDimTable();
+  showToast('Callout ' + (dim.balloon || (placed+1)) + ' placed on drawing');
+}
+
+function drawBalloonOnCanvas(idx, pctX, pctY) {
+  const canvas = document.getElementById('annotationCanvas');
+  if (!canvas || canvas.style.display === 'none') return;
+  const dim = currentInspection.dims[idx];
+  const label = String(dim.balloon || (idx+1));
+  const x = pctX * canvas.width;
+  const y = pctY * canvas.height;
+  const r = Math.max(20, canvas.width * 0.02);
+  const c = canvas.getContext('2d');
+
+  // White halo
+  c.beginPath(); c.arc(x, y, r+3, 0, Math.PI*2);
+  c.fillStyle = 'white'; c.fill();
+  // Red filled circle
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI*2);
+  c.fillStyle = '#CA353F'; c.fill();
+  // White text
+  c.fillStyle = 'white';
+  c.font = 'bold ' + Math.round(r * 1.1) + 'px Inter,Arial,sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(label, x, y);
+  c.textAlign = 'left';
+  c.textBaseline = 'alphabetic';
+
+  dim.pinCanvasX = x;
+  dim.pinCanvasY = y;
+  dim.pinRadius = r;
+}
+
+function cancelPlaceBalloon() {
+  const wrap = document.getElementById('canvasWrap');
+  if (wrap) {
+    wrap.style.cursor = '';
+    wrap.style.outline = '';
+    wrap.removeEventListener('pointerup', onDrawingPlacementClick);
+  }
+  const banner = document.getElementById('balloonPlaceBanner');
+  if (banner) banner.style.display = 'none';
+  placingBalloonIdx = -1;
+}
+
+function redrawAllBalloons() {
+  (currentInspection.dims || []).forEach((dim, i) => {
+    if (dim.pinX !== undefined) drawBalloonOnCanvas(i, dim.pinX, dim.pinY);
+  });
 }
 
 // ═══════════════ TOAST ═══════════════
