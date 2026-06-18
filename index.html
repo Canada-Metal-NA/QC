@@ -1665,10 +1665,11 @@ function exportReport(){
         y += cellH + 6;
       }
 
-      // ── DRAWING / ANNOTATION ──
+      // ── DRAWING / ANNOTATION — always start on a new page ──
       const annCanvas = document.getElementById('annotationCanvas');
       if (annCanvas && annCanvas.style.display !== 'none') {
-        checkPage(20);
+        doc.addPage();
+        y = MT;
         sectionHeader('Drawing & Annotations / Dessin et annotations');
         try {
           const merged = mergeDrawingLayers();
