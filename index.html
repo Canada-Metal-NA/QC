@@ -415,7 +415,7 @@
             <div class="field"><label id="l-lot">Lot / Heat #</label><input type="text" id="f-lot" placeholder="LOT-2025-A12"></div>
           </div>
           <div class="field-row">
-            <div class="field"><label id="l-customer">Customer</label><input type="text" id="f-customer" placeholder="ACME Energu"></div>
+            <div class="field"><label id="l-customer">Customer</label><input type="text" id="f-customer" placeholder="ACME Corp"></div>
             <div class="field"><label id="l-inspector">Inspector</label><input type="text" id="f-inspector" placeholder="H. Razzaki"></div>
           </div>
           <div class="field-row">
@@ -455,13 +455,14 @@
         <div class="card-body">
           <p style="font-size:13px;color:var(--mid-grey);margin-bottom:12px;" id="s-drawing-sub">Import an engineering drawing, then annotate with Apple Pencil or finger.</p>
           <input type="file" id="drawingInput" accept="image/*,application/pdf" onchange="handleDrawingImport(event)" style="display:none;">
-          <label for="drawingInput" class="drawing-drop-zone" id="drawingDrop"
+          <label for="drawingInput" class="drawing-drop-zone"
                ondragover="event.preventDefault();this.classList.add('drag-over')"
                ondragleave="this.classList.remove('drag-over')"
                ondrop="handleDrawingDrop(event);event.preventDefault();"
                style="cursor:pointer;display:block;">
-                        <div style="font-weight:600;margin-bottom:4px;" id="s-import-drawing">Import Drawing</div>
-            <div style="font-size:12px;" id="s-import-sub">Tap to select image (JPG, PNG, PDF screenshot)</div>
+            <div style="font-weight:600;margin-bottom:4px;" id="s-import-drawing">Import Drawing</div>
+            <div style="font-size:12px;" id="s-import-sub">Tap to select image or PDF drawing</div>
+            <div id="drawingStatus" style="font-size:12px;color:var(--mid-grey);margin-top:4px;"></div>
           </label>
           
           <div class="drawing-area" id="drawingArea">
@@ -551,8 +552,8 @@
           <p style="font-size:13px;color:var(--mid-grey);margin-bottom:12px;" id="s-photo-sub">Capture or import photos. Tap + to add from camera or library.</p>
           <input type="file" id="photoInput" accept="image/*" multiple onchange="handlePhotos(event)" style="display:none;">
           <div class="photo-grid" id="photoGrid">
-            <label for="photoInput" class="photo-add-btn" style="cursor:pointer;">
-              <span id="s-add-photo">Add Photo</span>
+            <label for="photoInput" class="photo-add-btn" style="cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+              <span>+</span><span id="s-add-photo">Add Photo</span>
             </label>
           </div>
           
@@ -1011,7 +1012,7 @@ function renderPhotos() {
   const grid = document.getElementById('photoGrid');
   const photos = currentInspection.photos||[];
   grid.innerHTML = photos.map((src,i) => `<div class="photo-thumb"><img src="${src}" alt="Photo ${i+1}"><button class="del-btn" onclick="deletePhoto(${i})">×</button></div>`).join('') +
-    `<label for="photoInput" class="photo-add-btn" style="cursor:pointer;"><span>${lang==='fr'?'Ajouter':'Add Photo'}</span></button>`;
+    `<label for="photoInput" class="photo-add-btn" style="cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;"><span>+</span><span>${lang==='fr'?'Ajouter':'Add Photo'}</span></label>`;
 }
 function deletePhoto(i) { currentInspection.photos.splice(i,1); renderPhotos(); }
 
@@ -1045,7 +1046,7 @@ function setColor(c,el){ drawColor=c; document.querySelectorAll('.color-swatch')
 function clearCanvas(){ if(ctx){const c=document.getElementById('annotationCanvas'); ctx.clearRect(0,0,c.width,c.height);} }
 function handleDrawingImport(e){
   const file=e.target.files[0]; if(!file) return;
-  document.getElementById('drawingDrop').innerHTML=`<div class="dz-icon"></div><div style="font-weight:600;">Loading ${file.name}…</div>`;
+  document.getElementById('drawingStatus').textContent='Loading ' + file.name + '...';
 
   if(file.type==='application/pdf'){
     // Render first page of PDF to canvas using PDF.js
@@ -1072,7 +1073,7 @@ function handleDrawingImport(e){
               canvas.style.display='block';
               ctx=canvas.getContext('2d'); setupCanvasEvents(canvas); canvas.dataset.initialized='true';
             };
-            document.getElementById('drawingDrop').innerHTML=`<div class="dz-icon"></div><div style="font-weight:600;">${file.name} (page 1)</div><div style="font-size:11px;">Tap to replace</div>`;
+            document.getElementById('drawingStatus').textContent=file.name + ' (page 1 — tap to replace)';
             if(pdf.numPages>1){
               showToast('PDF has '+pdf.numPages+' pages — showing page 1');
             }
