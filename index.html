@@ -1032,11 +1032,46 @@ function updateVisualBadge() {
 // ═══════════════ PHOTOS ═══════════════
 function handlePhotos(e) {
   Array.from(e.target.files).forEach(file => {
-    const r = new FileReader();
-    r.onload = ev => { currentInspection.photos = currentInspection.photos||[]; currentInspection.photos.push(ev.target.result); renderPhotos(); };
-    r.readAsDataURL(file);
+    // Use createImageBitmap which respects EXIF orientation automatically
+    // Then re-render to a canvas to bake in the rotation
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        // createImageBitmap handles EXIF rotation; fall back to direct draw
+        if (typeof createImageBitmap === 'function') {
+          createImageBitmap(file, { imageOrientation: 'from-image' }).then(bitmap => {
+            const canvas = document.createElement('canvas');
+            // Cap dimensions for reasonable file size (max 1600px on long side)
+            const maxSide = 1600;
+            const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+            canvas.width = Math.round(bitmap.width * scale);
+            canvas.height = Math.round(bitmap.height * scale);
+            const c = canvas.getContext('2d');
+            c.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            currentInspection.photos = currentInspection.photos || [];
+            currentInspection.photos.push(dataUrl);
+            renderPhotos();
+            bitmap.close();
+          }).catch(err => {
+            // Fallback: use original
+            currentInspection.photos = currentInspection.photos || [];
+            currentInspection.photos.push(ev.target.result);
+            renderPhotos();
+          });
+        } else {
+          // Fallback for browsers without createImageBitmap
+          currentInspection.photos = currentInspection.photos || [];
+          currentInspection.photos.push(ev.target.result);
+          renderPhotos();
+        }
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
   });
-  e.target.value='';
+  e.target.value = '';
 }
 function renderPhotos() {
   const grid = document.getElementById('photoGrid');
@@ -1117,21 +1152,73 @@ function handleDrawingImport(e){
     };
     reader.readAsArrayBuffer(file);
   } else {
-    // Image file — existing behaviour
-    const r=new FileReader();
-    r.onload=ev=>{
-      const img=document.getElementById('drawingBgImg');
-      img.src=ev.target.result;
-      img.onload=()=>{
-        document.getElementById('canvasPlaceholder').style.display='none';
-        img.style.display='block';
-        const canvas=document.getElementById('annotationCanvas');
-        canvas.width=img.naturalWidth||img.offsetWidth; canvas.height=img.naturalHeight||img.offsetHeight;
-        canvas.style.display='block'; ctx=canvas.getContext('2d'); setupCanvasEvents(canvas); canvas.dataset.initialized='true'; redrawAllBalloons();
+    // Image file — normalize EXIF orientation (fixes iPhone photos rotating in PDF)
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(file, { imageOrientation: 'from-image' }).then(bitmap => {
+        const offscreen = document.createElement('canvas');
+        const maxSide = 2400;
+        const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+        offscreen.width = Math.round(bitmap.width * scale);
+        offscreen.height = Math.round(bitmap.height * scale);
+        offscreen.getContext('2d').drawImage(bitmap, 0, 0, offscreen.width, offscreen.height);
+        const dataUrl = offscreen.toDataURL('image/jpeg', 0.90);
+        const img = document.getElementById('drawingBgImg');
+        img.src = dataUrl;
+        img.onload = () => {
+          document.getElementById('canvasPlaceholder').style.display = 'none';
+          img.style.display = 'block';
+          const canvas = document.getElementById('annotationCanvas');
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          canvas.style.display = 'block';
+          ctx = canvas.getContext('2d');
+          setupCanvasEvents(canvas);
+          canvas.dataset.initialized = 'true';
+          redrawAllBalloons();
+        };
+        bitmap.close();
+      }).catch(() => {
+        const r = new FileReader();
+        r.onload = ev => {
+          const img = document.getElementById('drawingBgImg');
+          img.src = ev.target.result;
+          img.onload = () => {
+            document.getElementById('canvasPlaceholder').style.display = 'none';
+            img.style.display = 'block';
+            const canvas = document.getElementById('annotationCanvas');
+            canvas.width = img.naturalWidth || img.offsetWidth;
+            canvas.height = img.naturalHeight || img.offsetHeight;
+            canvas.style.display = 'block';
+            ctx = canvas.getContext('2d');
+            setupCanvasEvents(canvas);
+            canvas.dataset.initialized = 'true';
+            redrawAllBalloons();
+          };
+        };
+        r.readAsDataURL(file);
+      });
+    } else {
+      const r = new FileReader();
+      r.onload = ev => {
+        const img = document.getElementById('drawingBgImg');
+        img.src = ev.target.result;
+        img.onload = () => {
+          document.getElementById('canvasPlaceholder').style.display = 'none';
+          img.style.display = 'block';
+          const canvas = document.getElementById('annotationCanvas');
+          canvas.width = img.naturalWidth || img.offsetWidth;
+          canvas.height = img.naturalHeight || img.offsetHeight;
+          canvas.style.display = 'block';
+          ctx = canvas.getContext('2d');
+          setupCanvasEvents(canvas);
+          canvas.dataset.initialized = 'true';
+          redrawAllBalloons();
+        };
       };
-    };
-    r.readAsDataURL(file);
-    document.getElementById('drawingDrop').innerHTML=`<div class="dz-icon"></div><div style="font-weight:600;">${file.name}</div><div style="font-size:11px;">Tap to replace</div>`;
+      r.readAsDataURL(file);
+    }
+    document.getElementById('drawingStatus').textContent = file.name + ' — tap to replace';
+    document.getElementById('removeDrawingBtn').style.display = 'block';
   }
   e.target.value='';
 }
