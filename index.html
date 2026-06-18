@@ -1382,7 +1382,7 @@ function exportReport(){
       const vColor = verdict==='pass' ? PASS : verdict==='fail' ? FAIL : WARN;
       const vBg    = verdict==='pass' ? PASSBG : verdict==='fail' ? FAILBG : WARNBG;
       const vText  = verdict==='pass' ? 'CONFORMING / CONFORME' : verdict==='fail' ? 'NON-CONFORMING / NON-CONFORME' : 'WARNING / AVERTISSEMENT';
-      const vEmoji = verdict==='pass' ? '✓ ' : verdict==='fail' ? '✗ ' : '! ';
+      const vEmoji = '';
       drawRect(ML, y, CW, 12, vBg, vColor);
       setFont('bold', 12, vColor);
       doc.text(vEmoji + vText, ML + 4, y + 7.5);
@@ -1461,7 +1461,7 @@ function exportReport(){
         const s = getDimStatus(dim);
         const rowBg = s==='fail' ? FAILBG : s==='warn' ? WARNBG : s==='pass' ? PASSBG : [255,255,255];
         const sColor = s==='fail' ? FAIL : s==='warn' ? WARN : s==='pass' ? PASS : MGREY;
-        const sLabel = s==='pass' ? '✓ PASS' : s==='fail' ? '✗ FAIL' : s==='warn' ? '! WARN' : '— N/A';
+        const sLabel = s==='pass' ? 'PASS' : s==='fail' ? 'FAIL' : s==='warn' ? 'WARN' : 'N/A';
         tx = ML;
         const balloon = dim.balloon || String(ri+1);
         const vals = [balloon, dim.name, dim.nominal||'—', '±'+(dim.tol||'—'), dim.actual||'—', dim.unit, '', ''];
@@ -1514,7 +1514,7 @@ function exportReport(){
         checkPage(8);
         const rowBg = vis.pass===false ? FAILBG : vis.pass===true ? PASSBG : [255,255,255];
         const rColor = vis.pass===true ? PASS : vis.pass===false ? FAIL : MGREY;
-        const rLabel = vis.pass===true ? '✓ PASS' : vis.pass===false ? '✗ FAIL' : '— N/A';
+        const rLabel = vis.pass===true ? 'PASS' : vis.pass===false ? 'FAIL' : 'N/A';
         tx = ML;
         [vis.name, '', vis.note||'—'].forEach((val, i) => {
           drawRect(tx, y, vCols[i], 7, rowBg, [220,222,225]);
@@ -1585,10 +1585,18 @@ function exportReport(){
         sectionHeader('Drawing & Annotations / Dessin et annotations');
         try {
           const merged = mergeDrawingLayers();
-          const maxH = 100;
-          const ratio = annCanvas.height / annCanvas.width;
-          const imgW = Math.min(CW, 180);
-          const imgH = Math.min(imgW * ratio, maxH);
+          const maxH = 120;  // taller cap so drawings have more room
+          const maxW = Math.min(CW, 180);
+          const aspect = annCanvas.width / annCanvas.height;  // w/h
+          let imgW, imgH;
+          // Fit within both max width AND max height while preserving aspect
+          if (maxW / aspect <= maxH) {
+            imgW = maxW;
+            imgH = maxW / aspect;
+          } else {
+            imgH = maxH;
+            imgW = maxH * aspect;
+          }
           doc.addImage(merged, 'PNG', ML + (CW - imgW)/2, y, imgW, imgH, undefined, 'MEDIUM');
           y += imgH + 6;
         } catch(e) {}
