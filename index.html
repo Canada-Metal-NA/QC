@@ -1508,31 +1508,51 @@ function exportReport(){
       });
       y += 3;
 
-      // ── PHOTOS ──
+      // ── PHOTOS — preserve original aspect ratio ──
       const photos = insp.photos || [];
       if (photos.length > 0) {
         checkPage(20);
         sectionHeader('Inspection Photos');
-        const photoW = (CW - 6) / 3;
-        const photoH = photoW * 0.75;
-        let px = ML, photoRow = 0;
+        // Measure each photo's true dimensions
+        const cellW = (CW - 6) / 3;
+        const cellH = cellW * 1.0; // square cell, photo fits inside preserving ratio
+        let px = ML;
         photos.forEach((src, i) => {
           if (i > 0 && i % 3 === 0) {
-            px = ML; y += photoH + 4;
-            checkPage(photoH + 8);
+            px = ML; y += cellH + 4;
+            checkPage(cellH + 8);
           }
           try {
-            // Determine image type
             const imgType = src.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-            doc.addImage(src, imgType, px, y, photoW, photoH, undefined, 'MEDIUM');
+            // Get image properties to preserve aspect ratio
+            const props = doc.getImageProperties(src);
+            const ratio = props.width / props.height;
+            let drawW, drawH;
+            if (ratio >= 1) {
+              // Landscape — fit to cell width
+              drawW = cellW;
+              drawH = cellW / ratio;
+              if (drawH > cellH) { drawH = cellH; drawW = cellH * ratio; }
+            } else {
+              // Portrait — fit to cell height
+              drawH = cellH;
+              drawW = cellH * ratio;
+              if (drawW > cellW) { drawW = cellW; drawH = cellW / ratio; }
+            }
+            // Centre inside the cell
+            const offsetX = (cellW - drawW) / 2;
+            const offsetY = (cellH - drawH) / 2;
+            // Light grey background where photo doesn't fill
+            drawRect(px, y, cellW, cellH, [248, 248, 250], null);
+            doc.addImage(src, imgType, px + offsetX, y + offsetY, drawW, drawH, undefined, 'MEDIUM');
           } catch(e) {
-            drawRect(px, y, photoW, photoH, LGREY, null);
+            drawRect(px, y, cellW, cellH, LGREY, null);
             setFont('normal', 7, MGREY);
-            doc.text('Photo ' + (i+1), px + photoW/2, y + photoH/2, { align: 'center' });
+            doc.text('Photo ' + (i+1), px + cellW/2, y + cellH/2, { align: 'center' });
           }
-          px += photoW + 3;
+          px += cellW + 3;
         });
-        y += photoH + 6;
+        y += cellH + 6;
       }
 
       // ── DRAWING / ANNOTATION ──
