@@ -776,7 +776,7 @@ const T = {
     's-next-photos':'Next: Photos →','s-photo-title':'Inspection Photos',
     's-photo-sub':'Capture or import photos. Tap + to add.','s-add-photo':'Add Photo',
     'l-photo-notes':'Photo Notes',
-    's-next-drawing':'Next: Drawing →','s-drawing-title':'Drawing & Annotations',
+    's-next-drawing':'Next: Sign-Off →','s-drawing-title':'Drawing & Annotations',
     's-drawing-sub':'Import an engineering drawing, then annotate with Apple Pencil or finger.',
     's-import-drawing':'Import Drawing','s-import-sub':'Tap to select image or PDF drawing',
     't-pen':'Pen','t-hi':'Highlight','t-arrow':'Arrow','t-erase':'Erase','t-clear':'Clear',
@@ -812,7 +812,7 @@ const T = {
     's-next-photos':'Suivant : Photos →','s-photo-title':'Photos d\'inspection',
     's-photo-sub':'Capturez ou importez des photos.','s-add-photo':'Ajouter photo',
     'l-photo-notes':'Notes sur les photos',
-    's-next-drawing':'Suivant : Dessin →','s-drawing-title':'Dessin et annotations',
+    's-next-drawing':'Suivant : Approbation →','s-drawing-title':'Dessin et annotations',
     's-drawing-sub':'Importez un dessin technique, puis annotez avec Apple Pencil.',
     's-import-drawing':'Importer dessin','s-import-sub':'Appuyez pour sélectionner une image ou un PDF',
     't-pen':'Stylo','t-hi':'Surlignage','t-arrow':'Flèche','t-erase':'Effacer','t-clear':'Vider',
@@ -1661,12 +1661,12 @@ function exportReport(){
         doc.setLineWidth(0.3);
         doc.line(0, PH - 10, PW, PH - 10);
         // Two-line footer for clean layout
-        setFont('normal', 5.5, MGREY);
-        doc.text('Canada Métal Nord Amérique · 8271 rue Lafrenaie, Montréal, QC', ML, PH - 6.5);
-        doc.text('ISO 9001:2015 · CSA N299.3-16', ML, PH - 3);
+        setFont('normal', 6.5, MGREY);
+        doc.text('Canada Métal Nord Amérique  ·  8271 rue Lafrenaie, Montréal, QC', ML, PH - 6.5);
+        doc.text('ISO 9001:2015  ·  CSA N299.3-16', ML, PH - 3);
         doc.text('Page ' + p + ' of ' + pageCount, PW - MR, PH - 3, { align: 'right' });
         setFont('bold', 6, RED);
-        doc.text('CONTROLLED QUALITY RECORD', PW - MR, PH - 5.5, { align: 'right' });
+        doc.text('CONTROLLED QUALITY RECORD', PW - MR, PH - 6.5, { align: 'right' });
       }
 
       // ── SAVE — iOS compatible ──
