@@ -276,19 +276,6 @@
   .sig-clear-btn { font-family: 'Inter', sans-serif; background: none; border: none; font-size: 11px; color: var(--red); cursor: pointer; font-weight: 600; }
   #signatureCanvas { width: 100%; height: 120px; display: block; touch-action: none; cursor: crosshair; background: white; -webkit-user-select: none; }
 
-  /* SHAREPOINT PANEL */
-  .sp-panel {
-    background: #EEF4FF; border: 1.5px solid #B8CCEE;
-    border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 14px;
-  }
-  .sp-panel-title { font-size: 12px; font-weight: 700; color: #1A3A6B; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
-  .sp-status { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 8px; }
-  .sp-dot { width: 8px; height: 8px; border-radius: 50%; background: #9AA0A6; flex-shrink: 0; }
-  .sp-dot.connected { background: var(--pass); }
-  .sp-dot.error { background: var(--fail); }
-  .sp-dot.saving { background: var(--warn); animation: pulse 1s infinite; }
-  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
-  .sp-config-link { font-size: 11px; color: #1A5FAB; cursor: pointer; text-decoration: underline; margin-top: 6px; display: inline-block; }
 
   /* BUTTONS */
   .btn {
@@ -614,25 +601,10 @@
         </div>
       </div>
 
-      <!-- SHAREPOINT SAVE PANEL -->
-      <div class="sp-panel">
-        <div class="sp-panel-title"><span id="sp-panel-title">Save to SharePoint</span></div>
-        <div class="sp-status">
-          <div class="sp-dot" id="spDot"></div>
-          <span id="spStatusText">Not configured — tap to set up</span>
-        </div>
-        <span class="sp-config-link" onclick="openSpConfig()" id="sp-config-link">Configure SharePoint connection</span>
-      </div>
-
       <div class="btn-row mt8">
         <button class="btn btn-outline" onclick="showScreen('photos')">← Back</button>
         <button class="btn btn-dark" style="flex:1;justify-content:center;" onclick="saveInspection()">
-          <span id="s-save">Save (Local)</span>
-        </button>
-      </div>
-      <div style="margin-top:10px;display:flex;gap:10px;">
-        <button class="btn btn-blue btn-full" onclick="saveToSharePoint()" id="spSaveBtn">
-          <span id="s-sp-save">Save to SharePoint</span>
+          <span id="s-save">Save</span>
         </button>
       </div>
       <div style="margin-top:10px;">
@@ -704,32 +676,6 @@
       <button class="btn btn-outline" onclick="closeVisualModal()">Cancel</button>
       <button class="btn btn-primary" onclick="confirmAddVisual()">Add</button>
     </div>
-  </div>
-</div>
-
-<!-- SHAREPOINT CONFIG MODAL -->
-<div class="modal-overlay" id="spModal">
-  <div class="modal-sheet">
-    <div class="modal-handle"></div>
-    <div class="modal-title">SharePoint Configuration</div>
-    <div class="config-note" style="margin-bottom:16px;">
-      <strong>Setup steps:</strong><br>
-      1. In Azure Portal → App Registrations → New Registration<br>
-      2. Add API permission: <code>Sites.ReadWrite.All</code> (Microsoft Graph)<br>
-      3. Create a Client Secret and paste below<br>
-      4. Grant admin consent for your organization
-    </div>
-    <div class="config-field"><label>Tenant ID</label><input type="text" id="cfg-tenant" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></div>
-    <div class="config-field"><label>Client ID (App Registration)</label><input type="text" id="cfg-client" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></div>
-    <div class="config-field"><label>Client Secret</label><input type="password" id="cfg-secret" placeholder="Your app client secret"></div>
-    <div class="config-field"><label>SharePoint Site URL</label><input type="text" id="cfg-site" placeholder="https://canadametal.sharepoint.com/sites/QC"></div>
-    <div class="config-field"><label>Target Folder Path</label><input type="text" id="cfg-folder" placeholder="/QC Inspections/2025"></div>
-    <div class="btn-row mt16">
-      <button class="btn btn-outline" onclick="closeSpConfig()">Cancel</button>
-      <button class="btn btn-blue" onclick="saveSpConfig()">Save Config</button>
-      <button class="btn btn-outline" onclick="testSpConnection()" style="color:#1A5FAB;border-color:#1A5FAB;">Test Connection</button>
-    </div>
-    <div id="sp-test-result" style="margin-top:12px;font-size:12px;display:none;padding:10px;border-radius:6px;"></div>
   </div>
 </div>
 
@@ -850,7 +796,7 @@ function showScreen(name) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.getElementById('screen-' + name).classList.add('active');
   document.getElementById('tab-' + name).classList.add('active');
-  if (name === 'summary') { updateSummary(); updateSpStatus(); }
+  if (name === 'summary') { updateSummary(); }
   if (name === 'dims') updateDimBadge();
   if (name === 'visual') updateVisualBadge();
   if (name === 'drawing') initCanvas();
@@ -924,7 +870,7 @@ function loadInspection(id) {
   setF('f-qty',insp.qty); setF('f-lot',insp.lot); setF('f-customer',insp.customer); setF('f-inspector',insp.inspector);
   setF('f-notes-hdr',insp.notesHdr); setF('f-photo-notes',insp.photoNotes);
   setF('f-drawing-notes',insp.drawingNotes); setF('f-final-notes',insp.finalNotes);
-  setF('f-sig-name',insp.sigName); setF('f-sig-title',insp.sigTitle); setF('f-qc-program',insp.qcProgram);
+  setF('f-sig-name',insp.sigName); setF('f-sig-title',insp.sigTitle); setF('f-qc-program',insp.qcProgram); setF('f-disposition',insp.disposition);
   renderDimTable(); renderVisualGrid(); renderPhotos();
   showScreen('new'); showToast('Inspection loaded');
 }
@@ -1132,7 +1078,7 @@ function handleDrawingImport(e){
               const canvas=document.getElementById('annotationCanvas');
               canvas.width=img.naturalWidth; canvas.height=img.naturalHeight;
               canvas.style.display='block';
-              ctx=canvas.getContext('2d'); setupCanvasEvents(canvas); canvas.dataset.initialized='true'; redrawAllBalloons();
+              ctx=canvas.getContext('2d'); if(!canvas.dataset.initialized){setupCanvasEvents(canvas); canvas.dataset.initialized='true';} redrawAllBalloons();
             };
             document.getElementById('drawingStatus').textContent=file.name + ' (page 1 — tap to replace)';
             document.getElementById('removeDrawingBtn').style.display='block';
@@ -1168,8 +1114,7 @@ function handleDrawingImport(e){
           canvas.height = img.naturalHeight;
           canvas.style.display = 'block';
           ctx = canvas.getContext('2d');
-          setupCanvasEvents(canvas);
-          canvas.dataset.initialized = 'true';
+          if (!canvas.dataset.initialized) { setupCanvasEvents(canvas); canvas.dataset.initialized = 'true'; }
           redrawAllBalloons();
         };
         bitmap.close();
@@ -1186,8 +1131,7 @@ function handleDrawingImport(e){
             canvas.height = img.naturalHeight || img.offsetHeight;
             canvas.style.display = 'block';
             ctx = canvas.getContext('2d');
-            setupCanvasEvents(canvas);
-            canvas.dataset.initialized = 'true';
+            if (!canvas.dataset.initialized) { setupCanvasEvents(canvas); canvas.dataset.initialized = 'true'; }
             redrawAllBalloons();
           };
         };
@@ -1206,8 +1150,7 @@ function handleDrawingImport(e){
           canvas.height = img.naturalHeight || img.offsetHeight;
           canvas.style.display = 'block';
           ctx = canvas.getContext('2d');
-          setupCanvasEvents(canvas);
-          canvas.dataset.initialized = 'true';
+          if (!canvas.dataset.initialized) { setupCanvasEvents(canvas); canvas.dataset.initialized = 'true'; }
           redrawAllBalloons();
         };
       };
@@ -1218,13 +1161,13 @@ function handleDrawingImport(e){
   }
   e.target.value='';
 }
-function handleDrawingDrop(e){ e.preventDefault(); document.getElementById('drawingDrop').classList.remove('drag-over'); const f=e.dataTransfer.files[0]; if(f&&f.type.startsWith('image/')) handleDrawingImport({target:{files:[f],value:''}}); }
+function handleDrawingDrop(e){ e.preventDefault(); document.getElementById('drawingDrop').classList.remove('drag-over'); const f=e.dataTransfer.files[0]; if(f&&(f.type.startsWith('image/')||f.type==='application/pdf')) handleDrawingImport({target:{files:[f],value:''}}); }
 function startBlankCanvas(){
   const ph=document.getElementById('canvasPlaceholder'); const canvas=document.getElementById('annotationCanvas'); const wrap=document.getElementById('canvasWrap');
   ph.style.display='none'; canvas.width=wrap.offsetWidth||800; canvas.height=400;
   canvas.style.display='block'; canvas.style.position='relative'; canvas.style.background='white';
   ctx=canvas.getContext('2d'); ctx.fillStyle='white'; ctx.fillRect(0,0,canvas.width,canvas.height);
-  setupCanvasEvents(canvas); canvas.dataset.initialized='true';
+  if(!canvas.dataset.initialized){setupCanvasEvents(canvas); canvas.dataset.initialized='true';}
   redrawAllBalloons();
 }
 
@@ -1259,7 +1202,6 @@ function updateSummary(){
   else if(dW>0){banner.className='verdict-banner warn-banner';icon.textContent='';text.textContent=lang==='fr'?'Accepté avec réserves':'Accept with Warning';sub.textContent=dW+(lang==='fr'?' avertissement(s)':' warning(s)');}
   else if(dP+vP>0){banner.className='verdict-banner pass-banner';icon.textContent='';text.textContent=lang==='fr'?'Conforme':'Conforming — All Pass';sub.textContent=lang==='fr'?'Toutes les vérifications sont conformes':'All checks within specification';}
   else{banner.className='verdict-banner warn-banner';icon.textContent='';text.textContent=lang==='fr'?'Complétez les sections':'Complete all sections';sub.textContent='';}
-  initSignature();
 }
 
 // ═══════════════ SAVE LOCAL ═══════════════
@@ -1287,96 +1229,6 @@ function getVerdict(){
   if(dF+vF>0) return 'fail'; if(dW>0) return 'warn'; return 'pass';
 }
 function v(id){const el=document.getElementById(id);return el?el.value:'';}
-
-// ═══════════════ SHAREPOINT ═══════════════
-function getSpConfig(){ return JSON.parse(localStorage.getItem('cmna_sp_config')||'null'); }
-function saveSpConfig(){
-  const cfg={
-    tenantId:document.getElementById('cfg-tenant').value.trim(),
-    clientId:document.getElementById('cfg-client').value.trim(),
-    clientSecret:document.getElementById('cfg-secret').value.trim(),
-    siteUrl:document.getElementById('cfg-site').value.trim(),
-    folder:document.getElementById('cfg-folder').value.trim()||'/QC Inspections'
-  };
-  if(!cfg.tenantId||!cfg.clientId||!cfg.siteUrl){showToast('⚠️ Fill in Tenant ID, Client ID and Site URL');return;}
-  localStorage.setItem('cmna_sp_config',JSON.stringify(cfg));
-  closeSpConfig(); updateSpStatus();
-  showToast('SharePoint config saved');
-}
-function openSpConfig(){
-  const cfg=getSpConfig()||{};
-  document.getElementById('cfg-tenant').value=cfg.tenantId||'';
-  document.getElementById('cfg-client').value=cfg.clientId||'';
-  document.getElementById('cfg-secret').value=cfg.clientSecret||'';
-  document.getElementById('cfg-site').value=cfg.siteUrl||'';
-  document.getElementById('cfg-folder').value=cfg.folder||'/QC Inspections';
-  document.getElementById('sp-test-result').style.display='none';
-  document.getElementById('spModal').classList.add('open');
-}
-function closeSpConfig(){ document.getElementById('spModal').classList.remove('open'); }
-function updateSpStatus(){
-  const cfg=getSpConfig();
-  const dot=document.getElementById('spDot');
-  const txt=document.getElementById('spStatusText');
-  if(!cfg){dot.className='sp-dot';txt.textContent=lang==='fr'?'Non configuré':'Not configured — tap to set up';}
-  else{dot.className='sp-dot connected';txt.textContent=(cfg.siteUrl||'SharePoint')+' · '+(cfg.folder||'/QC Inspections');}
-}
-async function getSpToken(cfg){
-  const body=new URLSearchParams({grant_type:'client_credentials',client_id:cfg.clientId,client_secret:cfg.clientSecret,scope:'https://graph.microsoft.com/.default'});
-  const res=await fetch(`https://login.microsoftonline.com/${cfg.tenantId}/oauth2/v2.0/token`,{method:'POST',body});
-  if(!res.ok) throw new Error('Auth failed: '+res.status);
-  const data=await res.json();
-  return data.access_token;
-}
-async function testSpConnection(){
-  const cfg=getSpConfig();
-  const el=document.getElementById('sp-test-result');
-  el.style.display='block'; el.style.background='#FEF3E0'; el.style.color='#B8760A';
-  el.textContent='Testing connection…';
-  if(!cfg||!cfg.tenantId||!cfg.clientId||!cfg.clientSecret){el.style.background='#FDE8E9';el.style.color='#CA353F';el.textContent='⚠️ Save config first.';return;}
-  try{
-    const token=await getSpToken(cfg);
-    const hostname=new URL(cfg.siteUrl).hostname;
-    const sitePath=new URL(cfg.siteUrl).pathname;
-    const res=await fetch(`https://graph.microsoft.com/v1.0/sites/${hostname}:${sitePath}`,{headers:{Authorization:'Bearer '+token}});
-    if(res.ok){const d=await res.json();el.style.background='#E8F5EE';el.style.color='#2D7A4F';el.textContent='✅ Connected: '+d.displayName;}
-    else{el.style.background='#FDE8E9';el.style.color='#CA353F';el.textContent='❌ Site not found: '+res.status;}
-  }catch(e){el.style.background='#FDE8E9';el.style.color='#CA353F';el.textContent='❌ '+e.message;}
-}
-async function saveToSharePoint(){
-  const cfg=getSpConfig();
-  if(!cfg||!cfg.tenantId){showToast(lang==='fr'?'Configure SharePoint first':'⚙️ Configure SharePoint first'); openSpConfig(); return;}
-  saveInspection();
-  const insp=currentInspection;
-  const dot=document.getElementById('spDot'); dot.className='sp-dot saving';
-  const btn=document.getElementById('spSaveBtn'); btn.disabled=true;
-  showToast(lang==='fr'?'Envoi en cours…':'Saving to SharePoint…');
-  try{
-    const token=await getSpToken(cfg);
-    const hostname=new URL(cfg.siteUrl).hostname;
-    const sitePath=new URL(cfg.siteUrl).pathname;
-    // Get site ID
-    const siteRes=await fetch(`https://graph.microsoft.com/v1.0/sites/${hostname}:${sitePath}`,{headers:{Authorization:'Bearer '+token}});
-    if(!siteRes.ok) throw new Error('Site not found');
-    const site=await siteRes.json();
-    // Get default drive
-    const driveRes=await fetch(`https://graph.microsoft.com/v1.0/sites/${site.id}/drive`,{headers:{Authorization:'Bearer '+token}});
-    const drive=await driveRes.json();
-    // Build JSON payload (no photos to keep it lightweight; PDF is separate)
-    const fileName=`CMNA_QC_${(insp.wo||'WO').replace(/[^a-zA-Z0-9-]/g,'_')}_${(insp.part||'Part').replace(/[^a-zA-Z0-9-]/g,'_')}_${new Date().toISOString().slice(0,10)}.json`;
-    const folder=cfg.folder.replace(/^\/+|\/+$/g,'');
-    const uploadUrl=`https://graph.microsoft.com/v1.0/drives/${drive.id}/root:/${folder}/${fileName}:/content`;
-    const slimInsp={...insp,photos:[]}; // strip photos from JSON upload
-    const uploadRes=await fetch(uploadUrl,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(slimInsp,null,2)});
-    if(!uploadRes.ok) throw new Error('Upload failed: '+uploadRes.status);
-    dot.className='sp-dot connected';
-    showToast(lang==='fr'?'Enregistré dans SharePoint':'Saved to SharePoint');
-  }catch(e){
-    dot.className='sp-dot error';
-    showToast('❌ '+e.message);
-    console.error(e);
-  }finally{ btn.disabled=false; }
-}
 
 // ═══════════════ EXPORT PDF ═══════════════
 function exportReport(){
@@ -1816,6 +1668,7 @@ function exportReport(){
       if (isIOS) {
         const pdfBlob = doc.output('blob');
         const blobUrl = URL.createObjectURL(pdfBlob);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
         const newTab = window.open(blobUrl, '_blank');
         if (!newTab) {
           const dataUri = doc.output('datauristring');
@@ -2184,7 +2037,7 @@ document.addEventListener('touchstart', function(){}, {passive: true});
   currentInspection.dims=JSON.parse(JSON.stringify(DEFAULT_DIMS));
   currentInspection.visuals=JSON.parse(JSON.stringify(DEFAULT_VISUAL));
   currentInspection.photos=[];
-  renderDimTable(); renderVisualGrid(); renderInspectionList(); applyLang(); initSignature(); updateSpStatus();
+  renderDimTable(); renderVisualGrid(); renderInspectionList(); applyLang(); initSignature();
   // Back-navigation guard (safe here - currentInspection is defined)
   window.addEventListener('beforeunload', function(e) {
     if (currentInspection && (currentInspection.dims.some(d=>d.actual) || currentInspection.visuals.some(v=>v.pass!==null))) {
