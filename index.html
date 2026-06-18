@@ -455,15 +455,21 @@
         <div class="card-body">
           <p style="font-size:13px;color:var(--mid-grey);margin-bottom:12px;" id="s-drawing-sub">Import an engineering drawing, then annotate with Apple Pencil or finger.</p>
           <input type="file" id="drawingInput" accept="image/*,application/pdf" onchange="handleDrawingImport(event)" style="display:none;">
-          <label for="drawingInput" class="drawing-drop-zone"
-               ondragover="event.preventDefault();this.classList.add('drag-over')"
-               ondragleave="this.classList.remove('drag-over')"
-               ondrop="handleDrawingDrop(event);event.preventDefault();"
-               style="cursor:pointer;display:block;">
-            <div style="font-weight:600;margin-bottom:4px;" id="s-import-drawing">Import Drawing</div>
-            <div style="font-size:12px;" id="s-import-sub">Tap to select image or PDF drawing</div>
-            <div id="drawingStatus" style="font-size:12px;color:var(--mid-grey);margin-top:4px;"></div>
-          </label>
+          <div style="display:flex;gap:8px;margin-bottom:10px;align-items:stretch;">
+            <label for="drawingInput" class="drawing-drop-zone"
+                 ondragover="event.preventDefault();this.classList.add('drag-over')"
+                 ondragleave="this.classList.remove('drag-over')"
+                 ondrop="handleDrawingDrop(event);event.preventDefault();"
+                 style="cursor:pointer;display:block;flex:1;margin-bottom:0;">
+              <div style="font-weight:600;margin-bottom:4px;" id="s-import-drawing">Import Drawing</div>
+              <div style="font-size:12px;" id="s-import-sub">Tap to select image or PDF drawing</div>
+              <div id="drawingStatus" style="font-size:12px;color:var(--mid-grey);margin-top:4px;"></div>
+            </label>
+            <button type="button" id="removeDrawingBtn" onclick="removeDrawing()"
+                style="display:none;font-family:Inter,sans-serif;background:white;color:var(--red);border:1.5px solid var(--red);border-radius:var(--radius-sm);padding:0 18px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">
+              Remove Drawing
+            </button>
+          </div>
           
           <div class="drawing-area" id="drawingArea">
             <div class="drawing-toolbar">
@@ -883,13 +889,29 @@ function startNewInspection() {
     if (typeof sigCtx !== 'undefined' && sigCtx) clearSignature();
     document.getElementById('f-date').value = new Date().toISOString().split('T')[0];
     ['f-wo','f-part','f-pn','f-qty','f-lot','f-customer','f-inspector','f-notes-hdr','f-photo-notes','f-drawing-notes','f-final-notes','f-sig-name','f-sig-title','f-qc-program'].forEach(id => { const el = document.getElementById(id); if(el) el.value=''; });
-    // Reset drawing canvas
+    // Reset drawing canvas — fully clear pixels not just hide
     const annCanvas = document.getElementById('annotationCanvas');
-    if (annCanvas) { annCanvas.style.display='none'; annCanvas.dataset.initialized=''; }
+    if (annCanvas) {
+      const c = annCanvas.getContext('2d');
+      if (c) c.clearRect(0, 0, annCanvas.width, annCanvas.height);
+      annCanvas.width = 0; annCanvas.height = 0;
+      annCanvas.style.display = 'none';
+      annCanvas.dataset.initialized = '';
+      annCanvas.onclick = null;
+    }
     const bgImg = document.getElementById('drawingBgImg');
-    if (bgImg) { bgImg.src=''; bgImg.style.display='none'; }
+    if (bgImg) { bgImg.src=''; bgImg.removeAttribute('src'); bgImg.style.display='none'; }
     document.getElementById('canvasPlaceholder').style.display='flex';
-    document.getElementById('drawingDrop').innerHTML='<div class="dz-icon"></div><div style="font-weight:600;" id="s-import-drawing">Import Drawing</div><div style="font-size:12px;" id="s-import-sub">Tap to select image or PDF drawing</div>';
+    // Reset the drawing status text inside the label (don't destroy the label!)
+    const status = document.getElementById('drawingStatus');
+    if (status) status.textContent = '';
+    // Hide remove button
+    const removeBtn = document.getElementById('removeDrawingBtn');
+    if (removeBtn) removeBtn.style.display = 'none';
+    // Clear any in-progress balloon placement
+    if (typeof placingBalloonIdx !== 'undefined') placingBalloonIdx = -1;
+    const banner = document.getElementById('balloonPlaceBanner');
+    if (banner) banner.style.display = 'none';
     ctx = null;
     showScreen('new');
   } catch(err) {
@@ -1082,6 +1104,7 @@ function handleDrawingImport(e){
               ctx=canvas.getContext('2d'); setupCanvasEvents(canvas); canvas.dataset.initialized='true'; redrawAllBalloons();
             };
             document.getElementById('drawingStatus').textContent=file.name + ' (page 1 — tap to replace)';
+            document.getElementById('removeDrawingBtn').style.display='block';
             if(pdf.numPages>1){
               showToast('PDF has '+pdf.numPages+' pages — showing page 1');
             }
@@ -1887,6 +1910,48 @@ function closeCropModal() {
   document.getElementById('cropModal').classList.remove('open');
 }
 
+
+
+function removeDrawing() {
+  // Clear canvas
+  const annCanvas = document.getElementById('annotationCanvas');
+  if (annCanvas) {
+    const c = annCanvas.getContext('2d');
+    if (c) c.clearRect(0, 0, annCanvas.width, annCanvas.height);
+    annCanvas.width = 0; annCanvas.height = 0;
+    annCanvas.style.display = 'none';
+    annCanvas.dataset.initialized = '';
+    annCanvas.onclick = null;
+  }
+  // Clear background image
+  const bgImg = document.getElementById('drawingBgImg');
+  if (bgImg) { bgImg.src=''; bgImg.removeAttribute('src'); bgImg.style.display='none'; }
+  // Show placeholder
+  const ph = document.getElementById('canvasPlaceholder');
+  if (ph) ph.style.display = 'flex';
+  // Clear status label
+  const status = document.getElementById('drawingStatus');
+  if (status) status.textContent = '';
+  // Hide the remove button
+  document.getElementById('removeDrawingBtn').style.display = 'none';
+  // Clear placement state
+  if (typeof placingBalloonIdx !== 'undefined') placingBalloonIdx = -1;
+  const banner = document.getElementById('balloonPlaceBanner');
+  if (banner) banner.style.display = 'none';
+  // Clear all pin positions on dimensions
+  if (currentInspection && currentInspection.dims) {
+    currentInspection.dims.forEach(d => {
+      delete d.pinX; delete d.pinY;
+      delete d.pinCanvasX; delete d.pinCanvasY; delete d.pinRadius;
+    });
+    renderDimTable();
+  }
+  // Reset file input so the same file can be re-selected
+  const inp = document.getElementById('drawingInput');
+  if (inp) inp.value = '';
+  ctx = null;
+  showToast('Drawing removed');
+}
 
 // ═══════════════ BALLOON PLACEMENT ON DRAWING ═══════════════
 let placingBalloonIdx = -1;
