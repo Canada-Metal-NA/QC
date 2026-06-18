@@ -415,7 +415,7 @@
             <div class="field"><label id="l-lot">Lot / Heat #</label><input type="text" id="f-lot" placeholder="LOT-2025-A12"></div>
           </div>
           <div class="field-row">
-            <div class="field"><label id="l-customer">Customer</label><input type="text" id="f-customer" placeholder="ACME Energy"></div>
+            <div class="field"><label id="l-customer">Customer</label><input type="text" id="f-customer" placeholder="ACME Energu"></div>
             <div class="field"><label id="l-inspector">Inspector</label><input type="text" id="f-inspector" placeholder="H. Razzaki"></div>
           </div>
           <div class="field-row">
@@ -454,15 +454,15 @@
         <div class="card-header"><h3 id="s-drawing-title">Drawing &amp; Annotations</h3></div>
         <div class="card-body">
           <p style="font-size:13px;color:var(--mid-grey);margin-bottom:12px;" id="s-drawing-sub">Import an engineering drawing, then annotate with Apple Pencil or finger.</p>
-          <label style="position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden;"><input type="file" id="drawingInput" accept="image/*,application/pdf" onchange="handleDrawingImport(event)"></label>
-          <div class="drawing-drop-zone" id="drawingDrop"
-               onclick="triggerDrawingPicker()"
+          <input type="file" id="drawingInput" accept="image/*,application/pdf" onchange="handleDrawingImport(event)" style="display:none;">
+          <label for="drawingInput" class="drawing-drop-zone" id="drawingDrop"
                ondragover="event.preventDefault();this.classList.add('drag-over')"
                ondragleave="this.classList.remove('drag-over')"
-               ondrop="handleDrawingDrop(event)">
+               ondrop="handleDrawingDrop(event);event.preventDefault();"
+               style="cursor:pointer;display:block;">
                         <div style="font-weight:600;margin-bottom:4px;" id="s-import-drawing">Import Drawing</div>
             <div style="font-size:12px;" id="s-import-sub">Tap to select image (JPG, PNG, PDF screenshot)</div>
-          </div>
+          </label>
           
           <div class="drawing-area" id="drawingArea">
             <div class="drawing-toolbar">
@@ -549,11 +549,11 @@
         <div class="card-header"><h3 id="s-photo-title">Inspection Photos</h3></div>
         <div class="card-body">
           <p style="font-size:13px;color:var(--mid-grey);margin-bottom:12px;" id="s-photo-sub">Capture or import photos. Tap + to add from camera or library.</p>
-          <label style="position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden;"><input type="file" id="photoInput" accept="image/*" capture="environment" multiple onchange="handlePhotos(event)"></label>
+          <input type="file" id="photoInput" accept="image/*" multiple onchange="handlePhotos(event)" style="display:none;">
           <div class="photo-grid" id="photoGrid">
-            <button class="photo-add-btn" onclick="triggerPhotoPicker()">
+            <label for="photoInput" class="photo-add-btn" style="cursor:pointer;">
               <span id="s-add-photo">Add Photo</span>
-            </button>
+            </label>
           </div>
           
           <div class="field mt16"><label id="l-photo-notes">Photo Notes</label><textarea id="f-photo-notes" placeholder="Describe what is shown..."></textarea></div>
@@ -1011,7 +1011,7 @@ function renderPhotos() {
   const grid = document.getElementById('photoGrid');
   const photos = currentInspection.photos||[];
   grid.innerHTML = photos.map((src,i) => `<div class="photo-thumb"><img src="${src}" alt="Photo ${i+1}"><button class="del-btn" onclick="deletePhoto(${i})">×</button></div>`).join('') +
-    `<button class="photo-add-btn" onclick="triggerPhotoPicker()"><span>${lang==='fr'?'Ajouter':'Add Photo'}</span></button>`;
+    `<label for="photoInput" class="photo-add-btn" style="cursor:pointer;"><span>${lang==='fr'?'Ajouter':'Add Photo'}</span></button>`;
 }
 function deletePhoto(i) { currentInspection.photos.splice(i,1); renderPhotos(); }
 
