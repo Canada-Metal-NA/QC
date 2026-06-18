@@ -230,8 +230,9 @@
   .color-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: border-color 0.15s; }
   .color-swatch.selected { border-color: var(--black); box-shadow: 0 0 0 1px white; }
   .stroke-slider { width: 70px; accent-color: var(--red); color: var(--red); }
-  .drawing-canvas-wrap { position: relative; }
-  .drawing-bg-img { width: 100%; display: block; max-height: 400px; object-fit: contain; background: white; pointer-events: none; }
+  .drawing-canvas-wrap { position: relative; overflow: auto; max-height: 480px; background: #e8eaec; border-radius: var(--radius-sm); }
+  .drawing-canvas-inner { position: relative; display: inline-block; transform-origin: top left; }
+  .drawing-bg-img { display: block; background: white; pointer-events: none; }
   #annotationCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
   .canvas-placeholder {
     width: 100%; height: 240px; background: white;
@@ -359,6 +360,7 @@
     </div>
     <div class="header-center" id="headerTitle">QC Inspector</div>
     <div class="header-right">
+      <button class="lang-btn" onclick="toggleUnits()" id="unitBtn">IN</button>
       <button class="lang-btn" onclick="toggleLang()" id="langBtn">FR</button>
     </div>
   </header>
@@ -469,6 +471,12 @@
               </div>
               <input type="range" class="stroke-slider" id="strokeSize" min="1" max="20" value="3">
               <button class="tool-btn" onclick="clearCanvas()" style="color:var(--red);"><span id="t-clear">Clear</span></button>
+              <div style="display:flex;gap:4px;align-items:center;margin-left:6px;border-left:1px solid #ddd;padding-left:6px;">
+                <button class="tool-btn" onclick="adjustZoom(-0.25)" title="Zoom out" style="font-size:16px;padding:2px 8px;">−</button>
+                <span id="zoomLabel" style="font-size:11px;font-weight:600;min-width:34px;text-align:center;">100%</span>
+                <button class="tool-btn" onclick="adjustZoom(0.25)" title="Zoom in" style="font-size:16px;padding:2px 8px;">+</button>
+                <button class="tool-btn" onclick="resetZoom()" title="Reset zoom" style="font-size:11px;padding:2px 8px;">1:1</button>
+              </div>
             </div>
             <div class="drawing-canvas-wrap" id="canvasWrap">
               <div class="canvas-placeholder" id="canvasPlaceholder">
@@ -477,8 +485,10 @@
                 <div style="font-size:11px;margin-top:4px;" id="s-canvas-ph2">or draw freehand on a blank canvas</div>
                 <button class="btn btn-outline mt8" onclick="startBlankCanvas()" style="font-size:12px;padding:8px 14px;" id="s-blank-canvas">Start Blank Canvas</button>
               </div>
-              <img id="drawingBgImg" class="drawing-bg-img" src="" style="display:none;" alt="Engineering Drawing">
-              <canvas id="annotationCanvas" style="display:none;"></canvas>
+              <div class="drawing-canvas-inner" id="canvasInner">
+                <img id="drawingBgImg" class="drawing-bg-img" src="" style="display:none;" alt="Engineering Drawing">
+                <canvas id="annotationCanvas" style="display:none;"></canvas>
+              </div>
             </div>
           </div>
           <div class="field"><label id="l-drawing-notes">Annotation Notes</label><textarea id="f-drawing-notes" placeholder="Describe markups..."></textarea></div>
@@ -500,7 +510,8 @@
               <thead><tr>
                 <th id="th-balloon" style="width:36px;text-align:center;">№</th>
                 <th id="th-dim">Dimension</th><th id="th-nominal">Nominal</th>
-                <th id="th-tol">Tol. ±</th><th id="th-actual">Actual</th>
+                <th id="th-tol">Tol. ±</th>
+                <th id="th-actual1">Act. 1</th><th id="th-actual2">Act. 2</th><th id="th-actual3">Act. 3</th>
                 <th id="th-unit">Unit</th><th id="th-status">Status</th>
                 <th style="width:90px;text-align:center;">On Drawing</th>
               </tr></thead>
@@ -654,8 +665,7 @@
       <div class="field"><label id="m-tol">Tolerance ±</label><input type="number" id="m-tol-val" inputmode="decimal" placeholder="0.10"></div>
       <div class="field"><label id="m-unit">Unit</label>
         <select id="m-unit-val">
-          <option>mm</option><option>cm</option><option>in</option><option>ft</option>
-          <option>g/cm³</option><option>kg</option><option>lbs</option><option>%</option><option>°C</option>
+          <option>mm</option><option>in</option><option>kg</option><option>lbs</option>
         </select>
       </div>
     </div>
@@ -689,13 +699,63 @@ let drawColor = '#CA353F';
 let isDrawing = false;
 let arrowStart = null;
 let ctx = null;
+let canvasZoom = 1.0;
+
+function adjustZoom(delta) {
+  canvasZoom = Math.min(4, Math.max(0.25, canvasZoom + delta));
+  applyZoom();
+}
+function resetZoom() { canvasZoom = 1.0; applyZoom(); }
+function applyZoom() {
+  const inner = document.getElementById('canvasInner');
+  if (inner) inner.style.transform = `scale(${canvasZoom})`;
+  document.getElementById('zoomLabel').textContent = Math.round(canvasZoom * 100) + '%';
+}
+
+function toggleUnits() {
+  unitSystem = unitSystem === 'metric' ? 'imperial' : 'metric';
+  document.getElementById('unitBtn').textContent = unitSystem === 'metric' ? 'IN' : 'MM';
+  const mmToIn = 1/25.4, kgToLb = 2.20462;
+  const inToMm = 25.4, lbToKg = 1/2.20462;
+  currentInspection.dims.forEach(dim => {
+    if (unitSystem === 'imperial') {
+      if (dim.unit === 'mm') {
+        dim.unit = 'in';
+        if (dim.nominal) dim.nominal = (parseFloat(dim.nominal)*mmToIn).toFixed(4);
+        if (dim.tol)     dim.tol     = (parseFloat(dim.tol)*mmToIn).toFixed(4);
+        dim.actuals = dim.actuals.map(a => a ? (parseFloat(a)*mmToIn).toFixed(4) : '');
+      } else if (dim.unit === 'kg') {
+        dim.unit = 'lbs';
+        if (dim.nominal) dim.nominal = (parseFloat(dim.nominal)*kgToLb).toFixed(3);
+        if (dim.tol)     dim.tol     = (parseFloat(dim.tol)*kgToLb).toFixed(3);
+        dim.actuals = dim.actuals.map(a => a ? (parseFloat(a)*kgToLb).toFixed(3) : '');
+      }
+    } else {
+      if (dim.unit === 'in') {
+        dim.unit = 'mm';
+        if (dim.nominal) dim.nominal = (parseFloat(dim.nominal)*inToMm).toFixed(3);
+        if (dim.tol)     dim.tol     = (parseFloat(dim.tol)*inToMm).toFixed(3);
+        dim.actuals = dim.actuals.map(a => a ? (parseFloat(a)*inToMm).toFixed(3) : '');
+      } else if (dim.unit === 'lbs') {
+        dim.unit = 'kg';
+        if (dim.nominal) dim.nominal = (parseFloat(dim.nominal)*lbToKg).toFixed(4);
+        if (dim.tol)     dim.tol     = (parseFloat(dim.tol)*lbToKg).toFixed(4);
+        dim.actuals = dim.actuals.map(a => a ? (parseFloat(a)*lbToKg).toFixed(4) : '');
+      }
+    }
+  });
+  // Update modal unit selector default
+  const sel = document.getElementById('m-unit-val');
+  if (sel) sel.value = unitSystem === 'metric' ? 'mm' : 'in';
+  renderDimTable();
+}
+
+let unitSystem = 'metric'; // 'metric' or 'imperial'
 
 const DEFAULT_DIMS = [
-  { name: 'Thickness / Épaisseur', nominal: '', tol: '', unit: 'mm', actual: '', balloon: '1', cropData: null },
-  { name: 'Length / Longueur',     nominal: '', tol: '', unit: 'mm', actual: '', balloon: '2', cropData: null },
-  { name: 'Width / Largeur',       nominal: '', tol: '', unit: 'mm', actual: '', balloon: '3', cropData: null },
-  { name: 'Weight / Poids',        nominal: '', tol: '', unit: 'kg', actual: '', balloon: '4', cropData: null },
-  { name: 'Density / Densité',     nominal: '11.34', tol: '0.05', unit: 'g/cm³', actual: '', balloon: '5', cropData: null },
+  { name: 'Thickness / Épaisseur', nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '1', cropData: null },
+  { name: 'Length / Longueur',     nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '2', cropData: null },
+  { name: 'Width / Largeur',       nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '3', cropData: null },
 ];
 const DEFAULT_VISUAL = [
   { name: 'Surface Finish / Finition', pass: null, note: '' },
@@ -883,7 +943,7 @@ function confirmAddDim() {
   const name = document.getElementById('m-dim-name-input').value.trim();
   if (!name) return;
   const nextBalloon = String(currentInspection.dims.length + 1);
-  currentInspection.dims.push({ name, nominal: document.getElementById('m-nominal-val').value, tol: document.getElementById('m-tol-val').value, unit: document.getElementById('m-unit-val').value, actual: '', balloon: nextBalloon, cropData: null });
+  currentInspection.dims.push({ name, nominal: document.getElementById('m-nominal-val').value, tol: document.getElementById('m-tol-val').value, unit: document.getElementById('m-unit-val').value, actuals: ['','',''], balloon: nextBalloon, cropData: null });
   closeDimModal(); renderDimTable();
 }
 function renderDimTable() {
@@ -894,6 +954,7 @@ function renderDimTable() {
     const balloon = dim.balloon || '';
     const hasCrop = !!dim.cropData;
     const tr = document.createElement('tr');
+    const acts = dim.actuals || ['','',''];
     tr.innerHTML = `
       <td style="padding:4px 6px;text-align:center;">
         <input class="balloon-input" type="text" maxlength="3"
@@ -901,10 +962,12 @@ function renderDimTable() {
           oninput="currentInspection.dims[${i}].balloon=this.value;updateDimThumb(${i})"
           title="Balloon / callout number on drawing">
       </td>
-      <td class="dim-name-cell">${dim.name}</td>
+      <td><input class="dim-input" type="text" value="${dim.name}" placeholder="e.g. Thickness" style="min-width:110px;" oninput="currentInspection.dims[${i}].name=this.value"></td>
       <td><input class="dim-input" type="number" value="${dim.nominal}" placeholder="—" oninput="currentInspection.dims[${i}].nominal=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
       <td><input class="dim-input" type="number" value="${dim.tol}" placeholder="—" oninput="currentInspection.dims[${i}].tol=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
-      <td><input class="dim-input" type="number" value="${dim.actual}" placeholder="—" oninput="currentInspection.dims[${i}].actual=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
+      <td><input class="dim-input" type="number" value="${acts[0]}" placeholder="—" oninput="currentInspection.dims[${i}].actuals[0]=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
+      <td><input class="dim-input" type="number" value="${acts[1]}" placeholder="—" oninput="currentInspection.dims[${i}].actuals[1]=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
+      <td><input class="dim-input" type="number" value="${acts[2]}" placeholder="—" oninput="currentInspection.dims[${i}].actuals[2]=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
       <td style="font-size:12px;color:var(--mid-grey);padding:6px 8px;">${dim.unit}</td>
       <td id="dim-status-${i}" style="padding:4px 6px;">${renderPill(s)}</td>
       <td style="padding:4px 6px;text-align:center;">
@@ -919,11 +982,17 @@ function renderDimTable() {
   updateDimBadge();
 }
 function getDimStatus(dim) {
-  if (!dim.actual) return 'na';
-  const a = parseFloat(dim.actual), n = parseFloat(dim.nominal), t = parseFloat(dim.tol);
-  if (isNaN(a)||isNaN(n)||isNaN(t)) return 'na';
-  const d = Math.abs(a-n);
-  if (d <= t) return 'pass'; if (d <= t*1.5) return 'warn'; return 'fail';
+  const n = parseFloat(dim.nominal), t = parseFloat(dim.tol);
+  if (isNaN(n)||isNaN(t)) return 'na';
+  const acts = (dim.actuals || [dim.actual||'']).map(v => parseFloat(v)).filter(v => !isNaN(v));
+  if (acts.length === 0) return 'na';
+  let worst = 'pass';
+  for (const a of acts) {
+    const d = Math.abs(a - n);
+    if (d > t) return 'fail';
+    if (d > t * 0.9 && worst !== 'fail') worst = 'warn';
+  }
+  return worst;
 }
 function updateDimStatus(i) { document.getElementById('dim-status-'+i).innerHTML = renderPill(getDimStatus(currentInspection.dims[i])); updateDimBadge(); }
 function updateDimBadge() {
@@ -1399,7 +1468,9 @@ function exportReport(){
         const sLabel = s==='pass' ? 'PASS' : s==='fail' ? 'FAIL' : s==='warn' ? 'WARN' : 'N/A';
         tx = ML;
         const balloon = dim.balloon || String(ri+1);
-        const vals = [balloon, dim.name, dim.nominal||'—', '±'+(dim.tol||'—'), dim.actual||'—', dim.unit, '', ''];
+        const actsArr = dim.actuals || [dim.actual||''];
+        const actsStr = actsArr.filter(a=>a).join(' / ') || '—';
+        const vals = [balloon, dim.name, dim.nominal||'—', '±'+(dim.tol||'—'), actsStr, dim.unit, '', ''];
         dCols.forEach((cw, i) => {
           drawRect(tx, y, cw, 7, rowBg, [220,222,225]);
           if (i === 0) {
@@ -1569,8 +1640,9 @@ function exportReport(){
             // Measurements line
             const nominalStr = dim.nominal ? String(dim.nominal) + (dim.unit ? ' ' + dim.unit : '') : '—';
             const tolStr     = dim.tol     ? '±' + String(dim.tol)                                 : '';
-            const actualStr  = dim.actual  ? String(dim.actual) + (dim.unit ? ' ' + dim.unit : '') : 'not measured';
-            const measLine = 'Nominal: ' + nominalStr + (tolStr ? '  ' + tolStr : '') + '  ·  Actual: ' + actualStr;
+            const actsArr2 = dim.actuals || [dim.actual||''];
+            const actualStr = actsArr2.filter(a=>a).map(a=>a+(dim.unit?' '+dim.unit:'')).join(' / ') || 'not measured';
+            const measLine = 'Nominal: ' + nominalStr + (tolStr ? '  ' + tolStr : '') + '  ·  Actuals: ' + actualStr;
             setFont('normal', 8, MGREY);
             doc.text(measLine, ML + 75, y + 3.8);
 
@@ -2040,7 +2112,7 @@ document.addEventListener('touchstart', function(){}, {passive: true});
   renderDimTable(); renderVisualGrid(); renderInspectionList(); applyLang(); initSignature();
   // Back-navigation guard (safe here - currentInspection is defined)
   window.addEventListener('beforeunload', function(e) {
-    if (currentInspection && (currentInspection.dims.some(d=>d.actual) || currentInspection.visuals.some(v=>v.pass!==null))) {
+    if (currentInspection && (currentInspection.dims.some(d=>(d.actuals||[d.actual||'']).some(a=>a)) || currentInspection.visuals.some(v=>v.pass!==null))) {
       e.preventDefault(); e.returnValue = '';
     }
   });
