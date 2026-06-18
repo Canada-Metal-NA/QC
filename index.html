@@ -1660,11 +1660,13 @@ function exportReport(){
         doc.setDrawColor(...RED);
         doc.setLineWidth(0.3);
         doc.line(0, PH - 10, PW, PH - 10);
+        // Two-line footer for clean layout
         setFont('normal', 6.5, MGREY);
-        doc.text('Canada Métal Nord Amérique  ·  8271 rue Lafrenaie, Montréal, QC  ·  ISO 9001:2015  ·  CSA N299.3-16', ML, PH - 5.5);
-        doc.text('Page ' + p + ' / ' + pageCount, PW - MR, PH - 5.5, { align: 'right' });
-        setFont('bold', 6.5, RED);
-        doc.text('CONTROLLED QUALITY RECORD / ENREGISTREMENT QUALITÉ CONTRÔLÉ', PW/2, PH - 5.5, { align: 'center' });
+        doc.text('Canada Métal Nord Amérique  ·  8271 rue Lafrenaie, Montréal, QC', ML, PH - 6.5);
+        doc.text('ISO 9001:2015  ·  CSA N299.3-16', ML, PH - 3);
+        doc.text('Page ' + p + ' of ' + pageCount, PW - MR, PH - 3, { align: 'right' });
+        setFont('bold', 6, RED);
+        doc.text('CONTROLLED QUALITY RECORD', PW - MR, PH - 6.5, { align: 'right' });
       }
 
       // ── SAVE — iOS compatible ──
