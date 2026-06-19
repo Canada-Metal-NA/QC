@@ -230,9 +230,9 @@
   .color-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: border-color 0.15s; }
   .color-swatch.selected { border-color: var(--black); box-shadow: 0 0 0 1px white; }
   .stroke-slider { width: 70px; accent-color: var(--red); color: var(--red); }
-  .drawing-canvas-wrap { position: relative; overflow: auto; max-height: 480px; background: #e8eaec; border-radius: var(--radius-sm); display: flex; justify-content: center; align-items: flex-start; }
-  .drawing-canvas-inner { position: relative; display: inline-block; transform-origin: top center; }
-  .drawing-bg-img { display: block; background: white; pointer-events: none; }
+  .drawing-canvas-wrap { position: relative; overflow: auto; max-height: 480px; background: #e8eaec; border-radius: var(--radius-sm); }
+  .drawing-canvas-inner { position: relative; display: inline-block; transform-origin: 0 0; }
+  .drawing-bg-img { display: block; background: white; pointer-events: none; max-width: 100%; height: auto; }
   #annotationCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
   .canvas-placeholder {
     width: 100%; height: 240px; background: white;
@@ -703,20 +703,34 @@ let isDrawing = false;
 let arrowStart = null;
 let ctx = null;
 let canvasZoom = 1.0;
+let canvasTX = 0, canvasTY = 0;
 
 function adjustZoom(delta) {
-  canvasZoom = Math.min(4, Math.max(0.25, canvasZoom + delta));
+  const wrap = document.getElementById('canvasWrap');
+  const focalX = wrap ? wrap.offsetWidth / 2 : 0;
+  const focalY = wrap ? wrap.offsetHeight / 2 : 0;
+  const newZoom = Math.min(4, Math.max(0.25, canvasZoom + delta));
+  const fx = (focalX - canvasTX) / canvasZoom;
+  const fy = (focalY - canvasTY) / canvasZoom;
+  canvasTX = focalX - fx * newZoom;
+  canvasTY = focalY - fy * newZoom;
+  canvasZoom = newZoom;
   applyZoom();
 }
-function resetZoom() { canvasZoom = 1.0; applyZoom(); }
-function applyZoom() {
+function resetZoom() {
+  canvasZoom = 1.0;
   const inner = document.getElementById('canvasInner');
   const wrap = document.getElementById('canvasWrap');
+  canvasTX = (inner && wrap) ? Math.max(0, (wrap.offsetWidth - inner.offsetWidth) / 2) : 0;
+  canvasTY = 0;
+  applyZoom();
+}
+function applyZoom() {
+  const inner = document.getElementById('canvasInner');
   if (inner) {
-    inner.style.transform = `scale(${canvasZoom})`;
-    inner.style.transformOrigin = canvasZoom <= 1 ? 'top center' : 'top left';
+    inner.style.transformOrigin = '0 0';
+    inner.style.transform = `translate(${canvasTX}px, ${canvasTY}px) scale(${canvasZoom})`;
   }
-  if (wrap) wrap.style.justifyContent = canvasZoom <= 1 ? 'center' : 'flex-start';
   document.getElementById('zoomLabel').textContent = Math.round(canvasZoom * 100) + '%';
 }
 
@@ -1115,6 +1129,7 @@ function initCanvas() {
 function setupCanvasEvents(canvas) {
   const ptrs = new Map();
   let pinchDist0 = null, pinchZoom0 = null;
+  let pinchTX0 = 0, pinchTY0 = 0, pinchMidX0 = 0, pinchMidY0 = 0;
   function ptDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
@@ -1124,8 +1139,13 @@ function setupCanvasEvents(canvas) {
       isDrawing = false; arrowStart = null; ctx.beginPath();
       const [a, b] = [...ptrs.values()];
       pinchDist0 = ptDist(a, b); pinchZoom0 = canvasZoom;
+      pinchTX0 = canvasTX; pinchTY0 = canvasTY;
+      const wr = document.getElementById('canvasWrap').getBoundingClientRect();
+      pinchMidX0 = (a.x + b.x) / 2 - wr.left;
+      pinchMidY0 = (a.y + b.y) / 2 - wr.top;
       return;
     }
+    if (placingBalloonIdx >= 0) return; // placement mode — don't draw
     isDrawing = true;
     const p = getPos(e, canvas);
     if (drawTool === 'arrow') arrowStart = {x: p.x, y: p.y};
@@ -1137,7 +1157,15 @@ function setupCanvasEvents(canvas) {
     if (ptrs.size >= 2) {
       if (pinchDist0) {
         const [a, b] = [...ptrs.values()];
-        canvasZoom = Math.min(4, Math.max(0.25, pinchZoom0 * ptDist(a, b) / pinchDist0));
+        const newZoom = Math.min(4, Math.max(0.25, pinchZoom0 * ptDist(a, b) / pinchDist0));
+        const wr = document.getElementById('canvasWrap').getBoundingClientRect();
+        const curMidX = (a.x + b.x) / 2 - wr.left;
+        const curMidY = (a.y + b.y) / 2 - wr.top;
+        const fx = (pinchMidX0 - pinchTX0) / pinchZoom0;
+        const fy = (pinchMidY0 - pinchTY0) / pinchZoom0;
+        canvasTX = curMidX - fx * newZoom;
+        canvasTY = curMidY - fy * newZoom;
+        canvasZoom = newZoom;
         applyZoom();
       }
       return;
@@ -1152,16 +1180,23 @@ function setupCanvasEvents(canvas) {
     e.preventDefault();
     const wasTwo = ptrs.size >= 2;
     ptrs.delete(e.pointerId);
-    if (ptrs.size < 2) { pinchDist0 = null; pinchZoom0 = null; }
-    if (!wasTwo && isDrawing && drawTool === 'arrow' && arrowStart) {
-      drawArrow(arrowStart.x, arrowStart.y, getPos(e, canvas).x, getPos(e, canvas).y);
-      arrowStart = null;
+    if (ptrs.size < 2) { pinchDist0 = null; }
+    if (ptrs.size === 0) {
+      if (!wasTwo && placingBalloonIdx >= 0) {
+        handlePlacementClick(e); // fire via pointer events (touch-safe)
+      } else {
+        if (!wasTwo && isDrawing && drawTool === 'arrow' && arrowStart) {
+          drawArrow(arrowStart.x, arrowStart.y, getPos(e, canvas).x, getPos(e, canvas).y);
+          arrowStart = null;
+        }
+        isDrawing = false;
+        ctx.beginPath();
+      }
     }
-    if (ptrs.size === 0) { isDrawing = false; ctx.beginPath(); }
   }, {passive: false});
   canvas.addEventListener('pointercancel', e => {
     ptrs.delete(e.pointerId);
-    if (ptrs.size < 2) { pinchDist0 = null; pinchZoom0 = null; }
+    if (ptrs.size < 2) { pinchDist0 = null; }
     if (ptrs.size === 0) { isDrawing = false; ctx.beginPath(); }
   });
 }
@@ -1203,7 +1238,7 @@ function handleDrawingImport(e){
               const canvas=document.getElementById('annotationCanvas');
               canvas.width=img.naturalWidth; canvas.height=img.naturalHeight;
               canvas.style.display='block';
-              ctx=canvas.getContext('2d'); if(!canvas.dataset.initialized){setupCanvasEvents(canvas); canvas.dataset.initialized='true';} redrawAllBalloons();
+              ctx=canvas.getContext('2d'); if(!canvas.dataset.initialized){setupCanvasEvents(canvas); canvas.dataset.initialized='true';} redrawAllBalloons(); resetZoom();
             };
             document.getElementById('drawingStatus').textContent=file.name + ' (page 1 — tap to replace)';
             document.getElementById('removeDrawingBtn').style.display='block';
@@ -1240,7 +1275,7 @@ function handleDrawingImport(e){
           canvas.style.display = 'block';
           ctx = canvas.getContext('2d');
           if (!canvas.dataset.initialized) { setupCanvasEvents(canvas); canvas.dataset.initialized = 'true'; }
-          redrawAllBalloons();
+          redrawAllBalloons(); resetZoom();
         };
         bitmap.close();
       }).catch(() => {
@@ -1257,7 +1292,7 @@ function handleDrawingImport(e){
             canvas.style.display = 'block';
             ctx = canvas.getContext('2d');
             if (!canvas.dataset.initialized) { setupCanvasEvents(canvas); canvas.dataset.initialized = 'true'; }
-            redrawAllBalloons();
+            redrawAllBalloons(); resetZoom();
           };
         };
         r.readAsDataURL(file);
@@ -1276,7 +1311,7 @@ function handleDrawingImport(e){
           canvas.style.display = 'block';
           ctx = canvas.getContext('2d');
           if (!canvas.dataset.initialized) { setupCanvasEvents(canvas); canvas.dataset.initialized = 'true'; }
-          redrawAllBalloons();
+          redrawAllBalloons(); resetZoom();
         };
       };
       r.readAsDataURL(file);
@@ -1293,7 +1328,7 @@ function startBlankCanvas(){
   canvas.style.display='block'; canvas.style.position='relative'; canvas.style.background='white';
   ctx=canvas.getContext('2d'); ctx.fillStyle='white'; ctx.fillRect(0,0,canvas.width,canvas.height);
   if(!canvas.dataset.initialized){setupCanvasEvents(canvas); canvas.dataset.initialized='true';}
-  redrawAllBalloons();
+  redrawAllBalloons(); resetZoom();
 }
 
 // ═══════════════ SIGNATURE ═══════════════
@@ -2146,6 +2181,7 @@ function handlePlacementClick(e) {
   placingBalloonIdx = -1;
 
   showToast('Callout ' + (dim.balloon || (placedIdx+1)) + ' placed');
+  renderDimTable();
 }
 
 function drawBalloonOnCanvas(idx, pctX, pctY) {
