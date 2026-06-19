@@ -230,8 +230,8 @@
   .color-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: border-color 0.15s; }
   .color-swatch.selected { border-color: var(--black); box-shadow: 0 0 0 1px white; }
   .stroke-slider { width: 70px; accent-color: var(--red); color: var(--red); }
-  .drawing-canvas-wrap { position: relative; overflow: auto; max-height: 480px; background: #e8eaec; border-radius: var(--radius-sm); }
-  .drawing-canvas-inner { position: relative; display: inline-block; transform-origin: top left; }
+  .drawing-canvas-wrap { position: relative; overflow: auto; max-height: 480px; background: #e8eaec; border-radius: var(--radius-sm); display: flex; justify-content: center; align-items: flex-start; }
+  .drawing-canvas-inner { position: relative; display: inline-block; transform-origin: top center; }
   .drawing-bg-img { display: block; background: white; pointer-events: none; }
   #annotationCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
   .canvas-placeholder {
@@ -471,6 +471,7 @@
               </div>
               <input type="range" class="stroke-slider" id="strokeSize" min="1" max="20" value="3">
               <button class="tool-btn" onclick="clearCanvas()" style="color:var(--red);"><span id="t-clear">Clear</span></button>
+              <button class="tool-btn" onclick="startCropDrawing()" title="Crop drawing" style="color:var(--red);">✂ <span id="t-crop">Crop</span></button>
               <div style="display:flex;gap:4px;align-items:center;margin-left:6px;border-left:1px solid #ddd;padding-left:6px;">
                 <button class="tool-btn" onclick="adjustZoom(-0.25)" title="Zoom out" style="font-size:16px;padding:2px 8px;">−</button>
                 <span id="zoomLabel" style="font-size:11px;font-weight:600;min-width:34px;text-align:center;">100%</span>
@@ -710,7 +711,12 @@ function adjustZoom(delta) {
 function resetZoom() { canvasZoom = 1.0; applyZoom(); }
 function applyZoom() {
   const inner = document.getElementById('canvasInner');
-  if (inner) inner.style.transform = `scale(${canvasZoom})`;
+  const wrap = document.getElementById('canvasWrap');
+  if (inner) {
+    inner.style.transform = `scale(${canvasZoom})`;
+    inner.style.transformOrigin = canvasZoom <= 1 ? 'top center' : 'top left';
+  }
+  if (wrap) wrap.style.justifyContent = canvasZoom <= 1 ? 'center' : 'flex-start';
   document.getElementById('zoomLabel').textContent = Math.round(canvasZoom * 100) + '%';
 }
 
@@ -789,7 +795,7 @@ const T = {
     's-next-drawing':'Next: Sign-Off →','s-drawing-title':'Drawing & Annotations',
     's-drawing-sub':'Import an engineering drawing, then annotate with Apple Pencil or finger.',
     's-import-drawing':'Import Drawing','s-import-sub':'Tap to select image or PDF drawing',
-    't-pen':'Pen','t-hi':'Highlight','t-arrow':'Arrow','t-erase':'Erase','t-clear':'Clear',
+    't-pen':'Pen','t-hi':'Highlight','t-arrow':'Arrow','t-erase':'Erase','t-clear':'Clear','t-crop':'Crop',
     's-canvas-ph':'Import a drawing above to annotate','s-canvas-ph2':'or draw freehand on a blank canvas',
     's-blank-canvas':'Start Blank Canvas','l-drawing-notes':'Annotation Notes',
     's-next-summary':'Next: Dimensions →','s-summary-title':'Inspection Summary',
@@ -825,7 +831,7 @@ const T = {
     's-next-drawing':'Suivant : Approbation →','s-drawing-title':'Dessin et annotations',
     's-drawing-sub':'Importez un dessin technique, puis annotez avec Apple Pencil.',
     's-import-drawing':'Importer dessin','s-import-sub':'Appuyez pour sélectionner une image ou un PDF',
-    't-pen':'Stylo','t-hi':'Surlignage','t-arrow':'Flèche','t-erase':'Effacer','t-clear':'Vider',
+    't-pen':'Stylo','t-hi':'Surlignage','t-arrow':'Flèche','t-erase':'Effacer','t-clear':'Vider','t-crop':'Rogner',
     's-canvas-ph':'Importez un dessin ci-dessus','s-canvas-ph2':'ou dessinez à main levée',
     's-blank-canvas':'Canevas vide','l-drawing-notes':'Notes d\'annotation',
     's-next-summary':'Suivant : Dimensions →','s-summary-title':'Résumé d\'inspection',
@@ -1836,6 +1842,32 @@ let cropTargetIdx = -1;
 let cropSelecting = false;
 let cropStart = { x: 0, y: 0 };
 let cropEnd   = { x: 0, y: 0 };
+let cropMode = 'dim'; // 'dim' | 'drawing'
+
+function startCropDrawing() {
+  const bgImg = document.getElementById('drawingBgImg');
+  const annCanvas = document.getElementById('annotationCanvas');
+  const hasDrawing = (annCanvas && annCanvas.style.display !== 'none') || (bgImg && bgImg.src && bgImg.style.display !== 'none');
+  if (!hasDrawing) { showToast('Import a drawing first'); return; }
+  cropMode = 'drawing';
+  cropTargetIdx = -1;
+  const overlay = document.getElementById('cropOverlay');
+  const srcCanvas = document.getElementById('cropSourceCanvas');
+  const selCanvas = document.getElementById('cropSelectionCanvas');
+  const merged = mergeDrawingLayers();
+  const img = new Image();
+  img.onload = () => {
+    srcCanvas.width = img.naturalWidth;
+    srcCanvas.height = img.naturalHeight;
+    srcCanvas.getContext('2d').drawImage(img, 0, 0);
+    selCanvas.width = img.naturalWidth;
+    selCanvas.height = img.naturalHeight;
+    overlay.style.display = 'flex'; overlay.style.visibility = 'visible';
+    setupCropEvents(selCanvas, srcCanvas);
+    document.getElementById('cropInstruction').textContent = 'Draw a box around the region to keep';
+  };
+  img.src = merged;
+}
 
 function captureCrop(idx) {
   const annCanvas = document.getElementById('annotationCanvas');
@@ -1939,17 +1971,34 @@ function confirmCrop(srcCanvas) {
   out.width = pw; out.height = ph;
   out.getContext('2d').drawImage(srcCanvas, px, py, pw, ph, 0, 0, pw, ph);
   // Store crop
-  currentInspection.dims[cropTargetIdx].cropData = out.toDataURL('image/jpeg', 0.82);
-  cancelCrop();
-  updateDimThumb(cropTargetIdx);
-  showToast('Drawing reference saved');
+  if (cropMode === 'drawing') {
+    const dataUrl = out.toDataURL('image/jpeg', 0.92);
+    const bgImg = document.getElementById('drawingBgImg');
+    const annCanvas = document.getElementById('annotationCanvas');
+    cancelCrop();
+    bgImg.src = dataUrl;
+    bgImg.onload = () => {
+      annCanvas.width = bgImg.naturalWidth;
+      annCanvas.height = bgImg.naturalHeight;
+      if (ctx) ctx.clearRect(0, 0, annCanvas.width, annCanvas.height);
+      currentInspection.dims.forEach(d => { delete d.pinX; delete d.pinY; delete d.pinCanvasX; delete d.pinCanvasY; });
+      renderDimTable();
+      resetZoom();
+      showToast('Drawing cropped');
+    };
+  } else {
+    currentInspection.dims[cropTargetIdx].cropData = out.toDataURL('image/jpeg', 0.82);
+    cancelCrop();
+    updateDimThumb(cropTargetIdx);
+    showToast('Drawing reference saved');
+  }
 }
 
 function cancelCrop() {
   const co=document.getElementById('cropOverlay'); co.style.display='none'; co.style.visibility='hidden';
   const sel = document.getElementById('cropSelectionCanvas');
   if (sel) sel.getContext('2d').clearRect(0, 0, sel.width, sel.height);
-  cropTargetIdx = -1; cropSelecting = false;
+  cropTargetIdx = -1; cropSelecting = false; cropMode = 'dim';
 }
 
 function showCropModal(idx) {
