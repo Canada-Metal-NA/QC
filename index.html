@@ -508,10 +508,11 @@
           <div style="overflow-x:auto;">
             <table class="dim-table" id="dimTable">
               <thead><tr>
-                <th id="th-balloon" style="width:36px;text-align:center;">№</th>
+                <th id="th-balloon" style="width:28px;text-align:center;">№</th>
                 <th id="th-dim">Dimension</th><th id="th-nominal">Nominal</th>
                 <th id="th-tol">Tol. ±</th>
                 <th id="th-actual1">Act. 1</th><th id="th-actual2">Act. 2</th><th id="th-actual3">Act. 3</th>
+                <th id="th-instr-sn" style="min-width:80px;">Instr. S/N</th>
                 <th id="th-unit">Unit</th><th id="th-status">Status</th>
                 <th style="width:90px;text-align:center;">On Drawing</th>
                 <th style="width:32px;"></th>
@@ -754,9 +755,9 @@ function toggleUnits() {
 let unitSystem = 'metric'; // 'metric' or 'imperial'
 
 const DEFAULT_DIMS = [
-  { name: 'Thickness / Épaisseur', nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '1', cropData: null },
-  { name: 'Length / Longueur',     nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '2', cropData: null },
-  { name: 'Width / Largeur',       nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '3', cropData: null },
+  { name: 'Thickness / Épaisseur', nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '1', cropData: null, instrSerial: '' },
+  { name: 'Length / Longueur',     nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '2', cropData: null, instrSerial: '' },
+  { name: 'Width / Largeur',       nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '3', cropData: null, instrSerial: '' },
 ];
 const DEFAULT_VISUAL = [
   { name: 'Surface Finish / Finition', pass: null, note: '' },
@@ -778,7 +779,7 @@ const T = {
     'l-material':'Material / Alloy','l-spec':'Spec / Standard','l-qc-program':'QC Program','l-notes-hdr':'General Notes',
     's-next-dims':'Next: Drawing →','s-dim-title':'Dimensional Inspection',
     'th-dim':'Dimension','th-nominal':'Nominal','th-tol':'Tol. ±',
-    'th-actual':'Actual','th-unit':'Unit','th-status':'Status',
+    'th-actual':'Actual','th-instr-sn':'Instr. S/N','th-unit':'Unit','th-status':'Status',
     's-add-dim':'Add Dimension','s-back':'Back',
     's-next-visual':'Next: Visual →','s-visual-title':'Visual Inspection',
     's-add-visual':'Add Visual Check',
@@ -814,7 +815,7 @@ const T = {
     'l-material':'Matériau / Alliage','l-spec':'Spéc / Norme','l-qc-program':'Programme qualité','l-notes-hdr':'Remarques générales',
     's-next-dims':'Suivant : Dessin →','s-dim-title':'Inspection dimensionnelle',
     'th-dim':'Dimension','th-nominal':'Nominal','th-tol':'Tol. ±',
-    'th-actual':'Mesuré','th-unit':'Unité','th-status':'Statut',
+    'th-actual':'Mesuré','th-instr-sn':'S/N Instrument','th-unit':'Unité','th-status':'Statut',
     's-add-dim':'Ajouter dimension','s-back':'Retour',
     's-next-visual':'Suivant : Visuel →','s-visual-title':'Inspection visuelle',
     's-add-visual':'Ajouter contrôle visuel',
@@ -945,7 +946,7 @@ function confirmAddDim() {
   const name = document.getElementById('m-dim-name-input').value.trim();
   if (!name) return;
   const nextBalloon = String(currentInspection.dims.length + 1);
-  currentInspection.dims.push({ name, nominal: document.getElementById('m-nominal-val').value, tol: document.getElementById('m-tol-val').value, unit: document.getElementById('m-unit-val').value, actuals: ['','',''], balloon: nextBalloon, cropData: null });
+  currentInspection.dims.push({ name, nominal: document.getElementById('m-nominal-val').value, tol: document.getElementById('m-tol-val').value, unit: document.getElementById('m-unit-val').value, actuals: ['','',''], balloon: nextBalloon, cropData: null, instrSerial: '' });
   closeDimModal(); renderDimTable();
 }
 function renderDimTable() {
@@ -970,6 +971,7 @@ function renderDimTable() {
       <td><input class="dim-input" type="number" value="${acts[0]}" placeholder="—" oninput="currentInspection.dims[${i}].actuals[0]=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
       <td><input class="dim-input" type="number" value="${acts[1]}" placeholder="—" oninput="currentInspection.dims[${i}].actuals[1]=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
       <td><input class="dim-input" type="number" value="${acts[2]}" placeholder="—" oninput="currentInspection.dims[${i}].actuals[2]=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
+      <td><input class="dim-input" type="text" value="${dim.instrSerial||''}" placeholder="—" style="min-width:70px;" oninput="currentInspection.dims[${i}].instrSerial=this.value"></td>
       <td style="font-size:12px;color:var(--mid-grey);padding:6px 8px;">${dim.unit}</td>
       <td id="dim-status-${i}" style="padding:4px 6px;">${renderPill(s)}</td>
       <td style="padding:4px 6px;text-align:center;">
@@ -1105,16 +1107,57 @@ function initCanvas() {
   if (!canvas.dataset.initialized) { canvas.dataset.initialized='true'; ctx=canvas.getContext('2d'); setupCanvasEvents(canvas); }
 }
 function setupCanvasEvents(canvas) {
-  canvas.addEventListener('pointerdown', e => { e.preventDefault(); isDrawing=true; const p=getPos(e,canvas); if(drawTool==='arrow') arrowStart={x:p.x,y:p.y}; ctx.beginPath(); ctx.moveTo(p.x,p.y); },{passive:false});
+  const ptrs = new Map();
+  let pinchDist0 = null, pinchZoom0 = null;
+  function ptDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  canvas.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    if (ptrs.size >= 2) {
+      isDrawing = false; arrowStart = null; ctx.beginPath();
+      const [a, b] = [...ptrs.values()];
+      pinchDist0 = ptDist(a, b); pinchZoom0 = canvasZoom;
+      return;
+    }
+    isDrawing = true;
+    const p = getPos(e, canvas);
+    if (drawTool === 'arrow') arrowStart = {x: p.x, y: p.y};
+    ctx.beginPath(); ctx.moveTo(p.x, p.y);
+  }, {passive: false});
   canvas.addEventListener('pointermove', e => {
-    e.preventDefault(); if(!isDrawing) return;
-    const p=getPos(e,canvas), sz=parseInt(document.getElementById('strokeSize').value);
-    if(drawTool==='eraser'){ ctx.clearRect(p.x-sz*5,p.y-sz*5,sz*10,sz*10); }
-    else if(drawTool==='highlight'){ ctx.globalAlpha=0.3; ctx.strokeStyle=drawColor; ctx.lineWidth=sz*4; ctx.lineCap='round'; ctx.lineTo(p.x,p.y); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.globalAlpha=1; }
-    else if(drawTool==='pen'){ ctx.globalAlpha=1; ctx.strokeStyle=drawColor; ctx.lineWidth=sz; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.lineTo(p.x,p.y); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p.x,p.y); }
-  },{passive:false});
-  canvas.addEventListener('pointerup', e => { e.preventDefault(); if(drawTool==='arrow'&&arrowStart){ drawArrow(arrowStart.x,arrowStart.y,getPos(e,canvas).x,getPos(e,canvas).y); arrowStart=null; } isDrawing=false; ctx.beginPath(); },{passive:false});
-  canvas.addEventListener('pointercancel',()=>{ isDrawing=false; ctx.beginPath(); });
+    e.preventDefault();
+    ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    if (ptrs.size >= 2) {
+      if (pinchDist0) {
+        const [a, b] = [...ptrs.values()];
+        canvasZoom = Math.min(4, Math.max(0.25, pinchZoom0 * ptDist(a, b) / pinchDist0));
+        applyZoom();
+      }
+      return;
+    }
+    if (!isDrawing) return;
+    const p = getPos(e, canvas), sz = parseInt(document.getElementById('strokeSize').value);
+    if (drawTool === 'eraser') { ctx.clearRect(p.x-sz*5, p.y-sz*5, sz*10, sz*10); }
+    else if (drawTool === 'highlight') { ctx.globalAlpha=0.3; ctx.strokeStyle=drawColor; ctx.lineWidth=sz*4; ctx.lineCap='round'; ctx.lineTo(p.x,p.y); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.globalAlpha=1; }
+    else if (drawTool === 'pen') { ctx.globalAlpha=1; ctx.strokeStyle=drawColor; ctx.lineWidth=sz; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.lineTo(p.x,p.y); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p.x,p.y); }
+  }, {passive: false});
+  canvas.addEventListener('pointerup', e => {
+    e.preventDefault();
+    const wasTwo = ptrs.size >= 2;
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) { pinchDist0 = null; pinchZoom0 = null; }
+    if (!wasTwo && isDrawing && drawTool === 'arrow' && arrowStart) {
+      drawArrow(arrowStart.x, arrowStart.y, getPos(e, canvas).x, getPos(e, canvas).y);
+      arrowStart = null;
+    }
+    if (ptrs.size === 0) { isDrawing = false; ctx.beginPath(); }
+  }, {passive: false});
+  canvas.addEventListener('pointercancel', e => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) { pinchDist0 = null; pinchZoom0 = null; }
+    if (ptrs.size === 0) { isDrawing = false; ctx.beginPath(); }
+  });
 }
 function getPos(e,canvas){ const r=canvas.getBoundingClientRect(); return{x:(e.clientX-r.left)*(canvas.width/r.width),y:(e.clientY-r.top)*(canvas.height/r.height)}; }
 function drawArrow(x1,y1,x2,y2){
@@ -1457,8 +1500,8 @@ function exportReport(){
       // ── DIMENSIONAL INSPECTION ──
       sectionHeader('Dimensional Inspection / Inspection dimensionnelle');
       // Table header
-      const dCols = [12, 50, 23, 20, 23, 16, 25, 17];
-      const dHeaders = ['№', 'Dimension', 'Nominal', 'Tol. ±', 'Actual', 'Unit', 'Status', 'Pin'];
+      const dCols = [12, 42, 23, 20, 22, 15, 15, 25, 12];
+      const dHeaders = ['№', 'Dimension', 'Nominal', 'Tol. ±', 'Actual', 'S/N', 'Unit', 'Status', 'Pin'];
       let tx = ML;
       dCols.forEach((cw, i) => {
         drawRect(tx, y, cw, 7, DGREY, null);
@@ -1477,7 +1520,7 @@ function exportReport(){
         const balloon = dim.balloon || String(ri+1);
         const actsArr = dim.actuals || [dim.actual||''];
         const actsStr = actsArr.filter(a=>a).join(' / ') || '—';
-        const vals = [balloon, dim.name, dim.nominal||'—', '±'+(dim.tol||'—'), actsStr, dim.unit, '', ''];
+        const vals = [balloon, dim.name, dim.nominal||'—', '±'+(dim.tol||'—'), actsStr, dim.instrSerial||'—', dim.unit, '', ''];
         dCols.forEach((cw, i) => {
           drawRect(tx, y, cw, 7, rowBg, [220,222,225]);
           if (i === 0) {
@@ -1486,10 +1529,10 @@ function exportReport(){
             doc.circle(tx + cw/2, y + 3.5, 3, 'F');
             setFont('bold', 6.5, [255,255,255]);
             doc.text(String(balloon).substring(0,3), tx + cw/2, y + 4.8, { align: 'center' });
-          } else if (i === 6) {
+          } else if (i === 7) {
             setFont('bold', 7.5, sColor);
             doc.text(sLabel, tx + cw/2, y + 4.8, { align: 'center' });
-          } else if (i === 7) {
+          } else if (i === 8) {
             // Pin indicator
             if (dim.pinX !== undefined) {
               doc.setFillColor(...RED);
