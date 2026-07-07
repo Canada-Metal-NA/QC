@@ -167,6 +167,23 @@
     transition: border-color 0.2s, color 0.2s;
   }
   .add-dim-btn:active { border-color: var(--red); color: var(--red); }
+  .piece-section { border-bottom: 6px solid var(--light-grey); }
+  .piece-section:last-child { border-bottom: none; }
+  .piece-header {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 12px 16px 6px;
+  }
+  .piece-header h4 {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--dark-grey); margin: 0; white-space: nowrap;
+  }
+  .piece-id-input { max-width: 160px; }
+  .piece-delete-btn {
+    margin-left: auto; font-family: 'Inter', sans-serif; background: none; border: none;
+    color: var(--mid-grey); font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 8px;
+  }
+  .piece-delete-btn:hover { color: var(--red); }
+  .piece-add-dim-btn { margin: 8px 16px 14px; }
 
   /* VISUAL */
   .visual-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 10px; }
@@ -506,25 +523,11 @@
       <div class="card">
         <div class="card-header"><h3 id="s-dim-title">Dimensional Inspection</h3><span class="badge" id="dimBadge">0 Fail</span></div>
         <div class="card-body" style="padding:0;">
-          <div style="overflow-x:auto;">
-            <table class="dim-table" id="dimTable">
-              <thead><tr>
-                <th id="th-balloon" style="width:28px;text-align:center;">№</th>
-                <th id="th-dim">Dimension</th><th id="th-nominal">Nominal</th>
-                <th id="th-tol">Tol. ±</th>
-                <th id="th-actual1">Act. 1</th><th id="th-actual2">Act. 2</th><th id="th-actual3">Act. 3</th>
-                <th id="th-instr-sn" style="min-width:80px;">Instr. S/N</th>
-                <th id="th-unit">Unit</th><th id="th-status">Status</th>
-                <th style="width:90px;text-align:center;">On Drawing</th>
-                <th style="width:32px;"></th>
-              </tr></thead>
-              <tbody id="dimBody"></tbody>
-            </table>
-          </div>
+          <div id="dimSections"></div>
         </div>
         <div style="padding:12px 16px;">
           <p style="font-size:11px;color:var(--mid-grey);padding:4px 16px 0;margin:0;">№ = callout number matching your drawing</p>
-        <button class="add-dim-btn" onclick="addDimRow()"><span id="s-add-dim">+ Add Dimension</span></button>
+        <button class="add-dim-btn" onclick="addPiece()"><span id="s-add-piece">+ Add Piece</span></button>
         </div>
       </div>
       <div class="btn-row mt8">
@@ -695,7 +698,8 @@
 <script>
 // ═══════════════ STATE ═══════════════
 let lang = 'en';
-let currentInspection = { id: Date.now(), dims: [], visuals: [], photos: [], drawingAnnotated: false };
+let currentInspection = { id: Date.now(), dims: [], pieces: [{ partId: '' }], visuals: [], photos: [], drawingAnnotated: false };
+let modalPieceIdx = 0;
 let inspections = JSON.parse(localStorage.getItem('cmna_inspections') || '[]');
 let drawTool = 'pen';
 let drawColor = '#CA353F';
@@ -775,10 +779,11 @@ function toggleUnits() {
 let unitSystem = 'metric'; // 'metric' or 'imperial'
 
 const DEFAULT_DIMS = [
-  { name: 'Thickness / Épaisseur', nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '1', cropData: null, instrSerial: '' },
-  { name: 'Length / Longueur',     nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '2', cropData: null, instrSerial: '' },
-  { name: 'Width / Largeur',       nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '3', cropData: null, instrSerial: '' },
+  { name: 'Thickness / Épaisseur', nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '1', cropData: null, instrSerial: '', piece: 1 },
+  { name: 'Length / Longueur',     nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '2', cropData: null, instrSerial: '', piece: 1 },
+  { name: 'Width / Largeur',       nominal: '', tol: '', unit: 'mm', actuals: ['','',''], balloon: '3', cropData: null, instrSerial: '', piece: 1 },
 ];
+const DEFAULT_PIECES = [{ partId: '' }];
 const DEFAULT_VISUAL = [
   { name: 'Surface Finish / Finition', pass: null, note: '' },
   { name: 'Porosity / Porosité',       pass: null, note: '' },
@@ -800,7 +805,7 @@ const T = {
     's-next-dims':'Next: Drawing →','s-dim-title':'Dimensional Inspection',
     'th-dim':'Dimension','th-nominal':'Nominal','th-tol':'Tol. ±',
     'th-actual':'Actual','th-instr-sn':'Instr. S/N','th-unit':'Unit','th-status':'Status',
-    's-add-dim':'Add Dimension','s-back':'Back',
+    's-add-dim':'Add Dimension','s-add-piece':'Add Piece','s-back':'Back',
     's-next-visual':'Next: Visual →','s-visual-title':'Visual Inspection',
     's-add-visual':'Add Visual Check',
     's-next-photos':'Next: Photos →','s-photo-title':'Inspection Photos',
@@ -836,7 +841,7 @@ const T = {
     's-next-dims':'Suivant : Dessin →','s-dim-title':'Inspection dimensionnelle',
     'th-dim':'Dimension','th-nominal':'Nominal','th-tol':'Tol. ±',
     'th-actual':'Mesuré','th-instr-sn':'S/N Instrument','th-unit':'Unité','th-status':'Statut',
-    's-add-dim':'Ajouter dimension','s-back':'Retour',
+    's-add-dim':'Ajouter dimension','s-add-piece':'Ajouter pièce','s-back':'Retour',
     's-next-visual':'Suivant : Visuel →','s-visual-title':'Inspection visuelle',
     's-add-visual':'Ajouter contrôle visuel',
     's-next-photos':'Suivant : Photos →','s-photo-title':'Photos d\'inspection',
@@ -908,7 +913,7 @@ function renderInspectionList() {
 
 function startNewInspection() {
   try {
-    currentInspection = { id: Date.now(), dims: JSON.parse(JSON.stringify(DEFAULT_DIMS)), visuals: JSON.parse(JSON.stringify(DEFAULT_VISUAL)), photos: [] };
+    currentInspection = { id: Date.now(), dims: JSON.parse(JSON.stringify(DEFAULT_DIMS)), pieces: JSON.parse(JSON.stringify(DEFAULT_PIECES)), visuals: JSON.parse(JSON.stringify(DEFAULT_VISUAL)), photos: [] };
     renderDimTable(); renderVisualGrid();
     if (typeof sigCtx !== 'undefined' && sigCtx) clearSignature();
     document.getElementById('f-date').value = new Date().toISOString().split('T')[0];
@@ -958,27 +963,50 @@ function loadInspection(id) {
 }
 function setF(id, v) { const el = document.getElementById(id); if(el) el.value = v||''; }
 
-// ═══════════════ DIMENSIONS ═══════════════
+// ═══════════════ DIMENSIONS / PIECES ═══════════════
+function ensurePieces(insp) {
+  if (!insp.pieces || !insp.pieces.length) insp.pieces = [{ partId: '' }];
+  insp.dims = insp.dims || [];
+  insp.dims.forEach(d => { if (!d.piece) d.piece = 1; });
+}
+function addPiece() {
+  ensurePieces(currentInspection);
+  currentInspection.pieces.push({ partId: '' });
+  const pieceNum = currentInspection.pieces.length;
+  const startBalloon = currentInspection.dims.length + 1;
+  ['','',''].forEach((_, k) => {
+    currentInspection.dims.push({ name: '', nominal: '', tol: '', unit: unitSystem==='imperial'?'in':'mm', actuals: ['','',''], balloon: String(startBalloon+k), cropData: null, instrSerial: '', piece: pieceNum });
+  });
+  renderDimTable();
+}
+function deletePiece(pieceIdx) {
+  if (currentInspection.pieces.length <= 1) return;
+  if (!confirm('Remove this part and all its dimensions?')) return;
+  const pieceNum = pieceIdx + 1;
+  currentInspection.dims = currentInspection.dims.filter(d => (d.piece||1) !== pieceNum);
+  currentInspection.dims.forEach(d => { if ((d.piece||1) > pieceNum) d.piece -= 1; });
+  currentInspection.pieces.splice(pieceIdx, 1);
+  renderDimTable();
+}
 function deleteDimRow(i) { currentInspection.dims.splice(i, 1); renderDimTable(); }
-function addDimRow() { document.getElementById('dimModal').classList.add('open'); document.getElementById('m-dim-name-input').value=''; document.getElementById('m-nominal-val').value=''; document.getElementById('m-tol-val').value=''; }
+function addDimRow(pieceIdx) {
+  modalPieceIdx = pieceIdx || 0;
+  document.getElementById('dimModal').classList.add('open'); document.getElementById('m-dim-name-input').value=''; document.getElementById('m-nominal-val').value=''; document.getElementById('m-tol-val').value='';
+}
 function closeDimModal() { document.getElementById('dimModal').classList.remove('open'); }
 function confirmAddDim() {
   const name = document.getElementById('m-dim-name-input').value.trim();
   if (!name) return;
   const nextBalloon = String(currentInspection.dims.length + 1);
-  currentInspection.dims.push({ name, nominal: document.getElementById('m-nominal-val').value, tol: document.getElementById('m-tol-val').value, unit: document.getElementById('m-unit-val').value, actuals: ['','',''], balloon: nextBalloon, cropData: null, instrSerial: '' });
+  currentInspection.dims.push({ name, nominal: document.getElementById('m-nominal-val').value, tol: document.getElementById('m-tol-val').value, unit: document.getElementById('m-unit-val').value, actuals: ['','',''], balloon: nextBalloon, cropData: null, instrSerial: '', piece: modalPieceIdx + 1 });
   closeDimModal(); renderDimTable();
 }
-function renderDimTable() {
-  const tbody = document.getElementById('dimBody');
-  tbody.innerHTML = '';
-  currentInspection.dims.forEach((dim, i) => {
-    const s = getDimStatus(dim);
-    const balloon = dim.balloon || '';
-    const hasCrop = !!dim.cropData;
-    const tr = document.createElement('tr');
-    const acts = dim.actuals || ['','',''];
-    tr.innerHTML = `
+function renderDimRow(dim, i) {
+  const s = getDimStatus(dim);
+  const balloon = dim.balloon || '';
+  const acts = dim.actuals || ['','',''];
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
       <td style="padding:4px 6px;text-align:center;">
         <input class="balloon-input" type="text" maxlength="3"
           value="${balloon}" placeholder="—"
@@ -1006,7 +1034,47 @@ function renderDimTable() {
           style="background:none;border:none;cursor:pointer;font-size:16px;color:var(--mid-grey);padding:4px 6px;line-height:1;"
           onmouseover="this.style.color='var(--red)'" onmouseout="this.style.color='var(--mid-grey)'">✕</button>
       </td>`;
-    tbody.appendChild(tr);
+  return tr;
+}
+function renderDimTable() {
+  ensurePieces(currentInspection);
+  const container = document.getElementById('dimSections');
+  container.innerHTML = '';
+  const fr = lang === 'fr';
+  currentInspection.pieces.forEach((piece, pIdx) => {
+    const pieceNum = pIdx + 1;
+    const section = document.createElement('div');
+    section.className = 'piece-section';
+    section.innerHTML = `
+      <div class="piece-header">
+        <h4>${fr?'INSPECTION DIMENSIONNELLE':'DIMENSIONAL INSPECTION'} — ${fr?'PIÈCE':'PART'} ${pieceNum}</h4>
+        <input class="dim-input piece-id-input" type="text" placeholder="${fr?'ID pièce':'Part ID'}" value="${piece.partId||''}"
+          oninput="currentInspection.pieces[${pIdx}].partId=this.value">
+        ${currentInspection.pieces.length>1 ? `<button class="piece-delete-btn" onclick="deletePiece(${pIdx})">✕ ${fr?'Suppr. pièce':'Remove Part'}</button>` : ''}
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="dim-table">
+          <thead><tr>
+            <th style="width:28px;text-align:center;">№</th>
+            <th>${fr?'Dimension':'Dimension'}</th><th>${fr?'Nominal':'Nominal'}</th>
+            <th>${fr?'Tol. ±':'Tol. ±'}</th>
+            <th>${fr?'Mes. 1':'Act. 1'}</th><th>${fr?'Mes. 2':'Act. 2'}</th><th>${fr?'Mes. 3':'Act. 3'}</th>
+            <th style="min-width:80px;">${fr?'S/N Instrument':'Instr. S/N'}</th>
+            <th>${fr?'Unité':'Unit'}</th><th>${fr?'Statut':'Status'}</th>
+            <th style="width:90px;text-align:center;">${fr?'Sur dessin':'On Drawing'}</th>
+            <th style="width:32px;"></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <button class="add-dim-btn piece-add-dim-btn" onclick="addDimRow(${pIdx})">+ ${fr?'Ajouter dimension':'Add Dimension'}</button>
+    `;
+    const tbody = section.querySelector('tbody');
+    currentInspection.dims.forEach((dim, i) => {
+      if ((dim.piece||1) !== pieceNum) return;
+      tbody.appendChild(renderDimRow(dim, i));
+    });
+    container.appendChild(section);
   });
   updateDimBadge();
 }
@@ -1538,61 +1606,68 @@ function exportReport(){
         y += 14;
       }
 
-      // ── DIMENSIONAL INSPECTION ──
-      sectionHeader('Dimensional Inspection / Inspection dimensionnelle');
-      // Table header
+      // ── DIMENSIONAL INSPECTION (per piece) ──
       const dCols = [12, 42, 23, 20, 22, 15, 15, 25, 12];
       const dHeaders = ['№', 'Dimension', 'Nominal', 'Tol. ±', 'Actual', 'S/N', 'Unit', 'Status', 'Pin'];
-      let tx = ML;
-      dCols.forEach((cw, i) => {
-        drawRect(tx, y, cw, 7, DGREY, null);
-        setFont('bold', 7, [255,255,255]);
-        doc.text(dHeaders[i], tx + 1.5, y + 4.8);
-        tx += cw;
-      });
-      y += 7;
-      (insp.dims || []).forEach((dim, ri) => {
-        checkPage(8);
-        const s = getDimStatus(dim);
-        const rowBg = s==='fail' ? FAILBG : s==='warn' ? WARNBG : s==='pass' ? PASSBG : [255,255,255];
-        const sColor = s==='fail' ? FAIL : s==='warn' ? WARN : s==='pass' ? PASS : MGREY;
-        const sLabel = s==='pass' ? 'PASS' : s==='fail' ? 'FAIL' : s==='warn' ? 'WARN' : 'N/A';
-        tx = ML;
-        const balloon = dim.balloon || String(ri+1);
-        const actsArr = dim.actuals || [dim.actual||''];
-        const actsStr = actsArr.filter(a=>a).join(' / ') || '—';
-        const vals = [balloon, dim.name, dim.nominal||'—', '±'+(dim.tol||'—'), actsStr, dim.instrSerial||'—', dim.unit, '', ''];
+      const pdfPieces = insp.pieces && insp.pieces.length ? insp.pieces : [{ partId: '' }];
+      pdfPieces.forEach((piece, pIdx) => {
+        const pieceNum = pIdx + 1;
+        const pieceDims = (insp.dims || []).filter(d => (d.piece||1) === pieceNum);
+        checkPage(14);
+        const partLabel = piece.partId ? ` (${piece.partId})` : '';
+        sectionHeader(`Dimensional Inspection — Part ${pieceNum}${partLabel} / Inspection dimensionnelle — Pièce ${pieceNum}${partLabel}`);
+        // Table header
+        let tx = ML;
         dCols.forEach((cw, i) => {
-          drawRect(tx, y, cw, 7, rowBg, [220,222,225]);
-          if (i === 0) {
-            // Balloon circle
-            doc.setFillColor(...DGREY);
-            doc.circle(tx + cw/2, y + 3.5, 3, 'F');
-            setFont('bold', 6.5, [255,255,255]);
-            doc.text(String(balloon).substring(0,3), tx + cw/2, y + 4.8, { align: 'center' });
-          } else if (i === 7) {
-            setFont('bold', 7.5, sColor);
-            doc.text(sLabel, tx + cw/2, y + 4.8, { align: 'center' });
-          } else if (i === 8) {
-            // Pin indicator
-            if (dim.pinX !== undefined) {
-              doc.setFillColor(...RED);
-              doc.circle(tx + cw/2, y + 3.5, 3.5, 'F');
-              setFont('bold', 6.5, [255,255,255]);
-              doc.text(String(balloon).substring(0,2), tx + cw/2, y + 4.9, { align: 'center' });
-            } else {
-              setFont('normal', 7, MGREY);
-              doc.text('—', tx + cw/2, y + 4.8, { align: 'center' });
-            }
-          } else {
-            setFont(i===1?'normal':'bold', i===1?7.5:8, i===1?BLACK:DGREY);
-            doc.text(String(vals[i]).substring(0,20), tx + 1.5, y + 4.8);
-          }
+          drawRect(tx, y, cw, 7, DGREY, null);
+          setFont('bold', 7, [255,255,255]);
+          doc.text(dHeaders[i], tx + 1.5, y + 4.8);
           tx += cw;
         });
         y += 7;
+        pieceDims.forEach((dim, ri) => {
+          checkPage(8);
+          const s = getDimStatus(dim);
+          const rowBg = s==='fail' ? FAILBG : s==='warn' ? WARNBG : s==='pass' ? PASSBG : [255,255,255];
+          const sColor = s==='fail' ? FAIL : s==='warn' ? WARN : s==='pass' ? PASS : MGREY;
+          const sLabel = s==='pass' ? 'PASS' : s==='fail' ? 'FAIL' : s==='warn' ? 'WARN' : 'N/A';
+          tx = ML;
+          const balloon = dim.balloon || String(ri+1);
+          const actsArr = dim.actuals || [dim.actual||''];
+          const actsStr = actsArr.filter(a=>a).join(' / ') || '—';
+          const vals = [balloon, dim.name, dim.nominal||'—', '±'+(dim.tol||'—'), actsStr, dim.instrSerial||'—', dim.unit, '', ''];
+          dCols.forEach((cw, i) => {
+            drawRect(tx, y, cw, 7, rowBg, [220,222,225]);
+            if (i === 0) {
+              // Balloon circle
+              doc.setFillColor(...DGREY);
+              doc.circle(tx + cw/2, y + 3.5, 3, 'F');
+              setFont('bold', 6.5, [255,255,255]);
+              doc.text(String(balloon).substring(0,3), tx + cw/2, y + 4.8, { align: 'center' });
+            } else if (i === 7) {
+              setFont('bold', 7.5, sColor);
+              doc.text(sLabel, tx + cw/2, y + 4.8, { align: 'center' });
+            } else if (i === 8) {
+              // Pin indicator
+              if (dim.pinX !== undefined) {
+                doc.setFillColor(...RED);
+                doc.circle(tx + cw/2, y + 3.5, 3.5, 'F');
+                setFont('bold', 6.5, [255,255,255]);
+                doc.text(String(balloon).substring(0,2), tx + cw/2, y + 4.9, { align: 'center' });
+              } else {
+                setFont('normal', 7, MGREY);
+                doc.text('—', tx + cw/2, y + 4.8, { align: 'center' });
+              }
+            } else {
+              setFont(i===1?'normal':'bold', i===1?7.5:8, i===1?BLACK:DGREY);
+              doc.text(String(vals[i]).substring(0,20), tx + 1.5, y + 4.8);
+            }
+            tx += cw;
+          });
+          y += 7;
+        });
+        y += 3;
       });
-      y += 3;
 
       // ── VISUAL INSPECTION ──
       checkPage(20);
