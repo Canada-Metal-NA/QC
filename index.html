@@ -971,12 +971,25 @@ function ensurePieces(insp) {
 }
 function addPiece() {
   ensurePieces(currentInspection);
+  const prevPieceNum = currentInspection.pieces.length;
+  const prevDims = currentInspection.dims.filter(d => (d.piece||1) === prevPieceNum);
   currentInspection.pieces.push({ partId: '' });
   const pieceNum = currentInspection.pieces.length;
-  const startBalloon = currentInspection.dims.length + 1;
-  ['','',''].forEach((_, k) => {
-    currentInspection.dims.push({ name: '', nominal: '', tol: '', unit: unitSystem==='imperial'?'in':'mm', actuals: ['','',''], balloon: String(startBalloon+k), cropData: null, instrSerial: '', piece: pieceNum });
-  });
+  if (prevDims.length) {
+    prevDims.forEach(d => {
+      currentInspection.dims.push({
+        name: d.name, nominal: d.nominal, tol: d.tol, unit: d.unit,
+        actuals: (d.actuals || ['','','']).slice(), balloon: d.balloon, cropData: d.cropData || null,
+        instrSerial: d.instrSerial || '', piece: pieceNum,
+        pinX: d.pinX, pinY: d.pinY, pinCanvasX: d.pinCanvasX, pinCanvasY: d.pinCanvasY
+      });
+    });
+  } else {
+    const startBalloon = currentInspection.dims.length + 1;
+    ['','',''].forEach((_, k) => {
+      currentInspection.dims.push({ name: '', nominal: '', tol: '', unit: unitSystem==='imperial'?'in':'mm', actuals: ['','',''], balloon: String(startBalloon+k), cropData: null, instrSerial: '', piece: pieceNum });
+    });
+  }
   renderDimTable();
 }
 function deletePiece(pieceIdx) {
