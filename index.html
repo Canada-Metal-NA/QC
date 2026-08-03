@@ -668,10 +668,12 @@
     <div class="field"><label id="m-dim-name">Dimension Name</label><input type="text" id="m-dim-name-input" placeholder="e.g. Thickness, Length, Inner Diameter"></div>
     <div class="field-row mt8">
       <div class="field"><label id="m-nominal">Nominal</label><input type="number" id="m-nominal-val" inputmode="decimal" placeholder="25.00"></div>
-      <div class="field"><label id="m-tol">Tolerance ±</label><input type="number" id="m-tol-val" inputmode="decimal" placeholder="0.10"></div>
+      <div class="field"><label id="m-tol">Tolerance</label><input type="text" id="m-tol-val" placeholder="0.10 or -0/+0.125" title="Symmetric: 0.10  ·  Asymmetric: -0.005/+0.020"></div>
       <div class="field"><label id="m-unit">Unit</label>
         <select id="m-unit-val">
           <option>mm</option><option>in</option><option>kg</option><option>lbs</option>
+          <option>g</option><option>lb</option><option>°</option>
+          <option>µm</option><option>µin</option><option>Ra</option>
         </select>
       </div>
     </div>
@@ -748,24 +750,24 @@ function toggleUnits() {
       if (dim.unit === 'mm') {
         dim.unit = 'in';
         if (dim.nominal) dim.nominal = (parseFloat(dim.nominal)*mmToIn).toFixed(4);
-        if (dim.tol)     dim.tol     = (parseFloat(dim.tol)*mmToIn).toFixed(4);
+        if (dim.tol)     dim.tol     = scaleTolerance(dim.tol, mmToIn, 4);
         dim.actuals = dim.actuals.map(a => a ? (parseFloat(a)*mmToIn).toFixed(4) : '');
       } else if (dim.unit === 'kg') {
         dim.unit = 'lbs';
         if (dim.nominal) dim.nominal = (parseFloat(dim.nominal)*kgToLb).toFixed(3);
-        if (dim.tol)     dim.tol     = (parseFloat(dim.tol)*kgToLb).toFixed(3);
+        if (dim.tol)     dim.tol     = scaleTolerance(dim.tol, kgToLb, 3);
         dim.actuals = dim.actuals.map(a => a ? (parseFloat(a)*kgToLb).toFixed(3) : '');
       }
     } else {
       if (dim.unit === 'in') {
         dim.unit = 'mm';
         if (dim.nominal) dim.nominal = (parseFloat(dim.nominal)*inToMm).toFixed(3);
-        if (dim.tol)     dim.tol     = (parseFloat(dim.tol)*inToMm).toFixed(3);
+        if (dim.tol)     dim.tol     = scaleTolerance(dim.tol, inToMm, 3);
         dim.actuals = dim.actuals.map(a => a ? (parseFloat(a)*inToMm).toFixed(3) : '');
       } else if (dim.unit === 'lbs') {
         dim.unit = 'kg';
         if (dim.nominal) dim.nominal = (parseFloat(dim.nominal)*lbToKg).toFixed(4);
-        if (dim.tol)     dim.tol     = (parseFloat(dim.tol)*lbToKg).toFixed(4);
+        if (dim.tol)     dim.tol     = scaleTolerance(dim.tol, lbToKg, 4);
         dim.actuals = dim.actuals.map(a => a ? (parseFloat(a)*lbToKg).toFixed(4) : '');
       }
     }
@@ -826,7 +828,7 @@ const T = {
     's-save':'Save','s-sp-save':'Save to SharePoint','s-export':'Export PDF',
     'sp-panel-title':'Save to SharePoint','sp-config-link':'Configure SharePoint connection',
     'm-add-dim':'Add Dimension Check','m-dim-name':'Dimension Name','m-nominal':'Nominal',
-    'm-tol':'Tolerance ±','m-unit':'Unit','m-cancel':'Cancel','m-add':'Add',
+    'm-tol':'Tolerance','m-unit':'Unit','m-cancel':'Cancel','m-add':'Add',
     'm-add-visual':'Add Visual Check','m-visual-name':'Check Name',
   },
   fr: {
@@ -862,7 +864,7 @@ const T = {
     's-save':'Enregistrer','s-sp-save':'Enregistrer dans SharePoint','s-export':'Exporter PDF',
     'sp-panel-title':'Enregistrer dans SharePoint','sp-config-link':'Configurer SharePoint',
     'm-add-dim':'Ajouter dimension','m-dim-name':'Nom de la dimension','m-nominal':'Nominal',
-    'm-tol':'Tolérance ±','m-unit':'Unité','m-cancel':'Annuler','m-add':'Ajouter',
+    'm-tol':'Tolérance','m-unit':'Unité','m-cancel':'Annuler','m-add':'Ajouter',
     'm-add-visual':'Ajouter contrôle visuel','m-visual-name':'Nom du contrôle',
   }
 };
@@ -1028,7 +1030,7 @@ function renderDimRow(dim, i) {
       </td>
       <td><input class="dim-input" type="text" value="${dim.name}" placeholder="e.g. Thickness" style="min-width:110px;" oninput="currentInspection.dims[${i}].name=this.value"></td>
       <td><input class="dim-input" type="number" value="${dim.nominal}" placeholder="—" oninput="currentInspection.dims[${i}].nominal=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
-      <td><input class="dim-input" type="number" value="${dim.tol}" placeholder="—" oninput="currentInspection.dims[${i}].tol=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
+      <td><input class="dim-input" type="text" value="${dim.tol}" placeholder="0.10 or -0/+0.125" title="Symmetric: 0.10  ·  Asymmetric: -0.005/+0.020" oninput="currentInspection.dims[${i}].tol=this.value;updateDimStatus(${i})"></td>
       <td><input class="dim-input" type="number" value="${acts[0]}" placeholder="—" oninput="currentInspection.dims[${i}].actuals[0]=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
       <td><input class="dim-input" type="number" value="${acts[1]}" placeholder="—" oninput="currentInspection.dims[${i}].actuals[1]=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
       <td><input class="dim-input" type="number" value="${acts[2]}" placeholder="—" oninput="currentInspection.dims[${i}].actuals[2]=this.value;updateDimStatus(${i})" inputmode="decimal"></td>
@@ -1091,16 +1093,51 @@ function renderDimTable() {
   });
   updateDimBadge();
 }
+// Accepts a plain symmetric value ("0.10") or an asymmetric range ("-0/+0.125", "-0.005/+0.020")
+function parseTolerance(str) {
+  if (str === undefined || str === null || str === '') return null;
+  const s = String(str).trim();
+  if (!s.includes('/')) {
+    const v = parseFloat(s);
+    if (isNaN(v)) return null;
+    return { minus: Math.abs(v), plus: Math.abs(v), sym: true };
+  }
+  let minus = null, plus = null;
+  s.split('/').map(p => p.trim()).filter(Boolean).forEach(p => {
+    const v = parseFloat(p);
+    if (isNaN(v)) return;
+    if (p.startsWith('-')) minus = Math.abs(v);
+    else if (p.startsWith('+')) plus = Math.abs(v);
+    else if (minus === null) minus = Math.abs(v);
+    else plus = Math.abs(v);
+  });
+  if (minus === null && plus === null) return null;
+  return { minus: minus||0, plus: plus||0, sym: false };
+}
+function formatTolerance(str) {
+  const t = parseTolerance(str);
+  if (!t) return '';
+  return t.sym ? ('±' + t.plus) : ('-' + t.minus + '/+' + t.plus);
+}
+function scaleTolerance(str, factor, digits) {
+  if (!str) return str;
+  const t = parseTolerance(str);
+  if (!t) return str;
+  if (t.sym) return (t.plus * factor).toFixed(digits);
+  return '-' + (t.minus * factor).toFixed(digits) + '/+' + (t.plus * factor).toFixed(digits);
+}
 function getDimStatus(dim) {
-  const n = parseFloat(dim.nominal), t = parseFloat(dim.tol);
-  if (isNaN(n)||isNaN(t)) return 'na';
+  const n = parseFloat(dim.nominal), t = parseTolerance(dim.tol);
+  if (isNaN(n)||!t) return 'na';
   const acts = (dim.actuals || [dim.actual||'']).map(v => parseFloat(v)).filter(v => !isNaN(v));
   if (acts.length === 0) return 'na';
   let worst = 'pass';
   for (const a of acts) {
-    const d = Math.abs(a - n);
-    if (d > t) return 'fail';
-    if (d > t * 0.9 && worst !== 'fail') worst = 'warn';
+    const dev = a - n;
+    const limit = dev >= 0 ? t.plus : t.minus;
+    const d = Math.abs(dev);
+    if (d > limit) return 'fail';
+    if (limit > 0 && d > limit * 0.9 && worst !== 'fail') worst = 'warn';
   }
   return worst;
 }
@@ -1620,7 +1657,7 @@ function exportReport(){
       }
 
       // ── DIMENSIONAL INSPECTION (per piece) ──
-      const dCols = [12, 42, 23, 20, 22, 15, 15, 25, 12];
+      const dCols = [10, 38, 16, 20, 40, 13, 12, 18, 10];
       const dHeaders = ['№', 'Dimension', 'Nominal', 'Tol. ±', 'Actual', 'S/N', 'Unit', 'Status', 'Pin'];
       const pdfPieces = insp.pieces && insp.pieces.length ? insp.pieces : [{ partId: '' }];
       pdfPieces.forEach((piece, pIdx) => {
@@ -1648,7 +1685,7 @@ function exportReport(){
           const balloon = dim.balloon || String(ri+1);
           const actsArr = dim.actuals || [dim.actual||''];
           const actsStr = actsArr.filter(a=>a).join(' / ') || '—';
-          const vals = [balloon, dim.name, dim.nominal||'—', '±'+(dim.tol||'—'), actsStr, dim.instrSerial||'—', dim.unit, '', ''];
+          const vals = [balloon, dim.name, dim.nominal||'—', dim.tol ? formatTolerance(dim.tol) : '—', actsStr, dim.instrSerial||'—', dim.unit, '', ''];
           dCols.forEach((cw, i) => {
             drawRect(tx, y, cw, 7, rowBg, [220,222,225]);
             if (i === 0) {
@@ -1672,8 +1709,21 @@ function exportReport(){
                 doc.text('—', tx + cw/2, y + 4.8, { align: 'center' });
               }
             } else {
-              setFont(i===1?'normal':'bold', i===1?7.5:8, i===1?BLACK:DGREY);
-              doc.text(String(vals[i]).substring(0,20), tx + 1.5, y + 4.8);
+              const bold = i!==1, color = i===1?BLACK:DGREY;
+              let text = String(vals[i]);
+              let fs = i===1?7.5:8;
+              setFont(bold?'bold':'normal', fs, color);
+              if (i===3 || i===4) {
+                // Tol. and Actual can hold asymmetric ranges / 3 measurements — shrink to fit instead of cropping
+                const maxTextW = cw - 3;
+                while (fs > 5.5 && doc.getTextWidth(text) > maxTextW) {
+                  fs -= 0.5;
+                  setFont(bold?'bold':'normal', fs, color);
+                }
+              } else {
+                text = text.substring(0,20);
+              }
+              doc.text(text, tx + 1.5, y + 4.8);
             }
             tx += cw;
           });
@@ -1719,11 +1769,11 @@ function exportReport(){
       // ── PHOTOS — preserve original aspect ratio ──
       const photos = insp.photos || [];
       if (photos.length > 0) {
-        checkPage(20);
-        sectionHeader('Inspection Photos');
         // Measure each photo's true dimensions
         const cellW = (CW - 6) / 3;
         const cellH = cellW * 1.0; // square cell, photo fits inside preserving ratio
+        checkPage(20 + cellH); // if the first row won't fit, push the whole section to the next page instead of cropping
+        sectionHeader('Inspection Photos');
         let px = ML;
         photos.forEach((src, i) => {
           if (i > 0 && i % 3 === 0) {
@@ -1818,7 +1868,7 @@ function exportReport(){
 
             // Measurements line
             const nominalStr = dim.nominal ? String(dim.nominal) + (dim.unit ? ' ' + dim.unit : '') : '—';
-            const tolStr     = dim.tol     ? '±' + String(dim.tol)                                 : '';
+            const tolStr     = dim.tol     ? formatTolerance(dim.tol)                              : '';
             const actsArr2 = dim.actuals || [dim.actual||''];
             const actualStr = actsArr2.filter(a=>a).map(a=>a+(dim.unit?' '+dim.unit:'')).join(' / ') || 'not measured';
             const measLine = 'Nominal: ' + nominalStr + (tolStr ? '  ' + tolStr : '') + '  ·  Actuals: ' + actualStr;
